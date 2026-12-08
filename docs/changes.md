@@ -2,6 +2,11 @@
 
 Updated: 2026-12-08. This file records dated changes; [platform documentation](platform/README.md) owns current contracts. Add new entries at the top and preserve previous outcomes without presenting them as fresh verification.
 
+## 2026-12-08 — Phase 2 spec and Google login added
+
+- Wrote [FEAT-0003](feats/FEAT-0003-real-data-and-search.md) (Phase 2: SEC filings, Yahoo prices, snapshots, pgvector search), status proposed.
+- The owner added Google OAuth login as Phase 3, with per-user ownership of runs and books. Later phases shift by one (monitoring with charts is now Phase 7). Recorded in the ADR-0001 addendum and in tasks.
+
 ## 2026-12-08 — v2 roadmap decisions
 
 - Recorded the owner's roadmap in an [ADR-0001 addendum](adrs/ADR-0001-v2-three-agent-stack.md#roadmap-addendum-2026-12-08): 10 sector-diversified companies; research and Critic/report merged into Phase 3; UI polish after every phase; login deferred; report on screen only; monitoring with charts (a charting library is added in Phase 6). Task rows V2-P2 to V2-P6 added. Documentation only.

@@ -5,15 +5,18 @@ description = "Evidence-backed company research and simulated portfolio allocati
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "alembic>=1.20.1",
+    "beautifulsoup4>=4.15.0",
     "fastapi>=0.165.2",
     "langgraph>=1.2.25",
     "langgraph-checkpoint-postgres>=3.2.1",
     "numpy>=2.5.3",
     "openai>=3.66.0",
+    "pgvector>=0.5.1",
     "psycopg-pool>=3.3.4",
     "psycopg[binary]>=3.3.10",
     "sqlalchemy>=2.1.10",
     "uvicorn>=0.56.0",
+    "yfinance>=1.8.0",
 ]
 
 [tool.uv]

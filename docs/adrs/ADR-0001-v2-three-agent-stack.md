@@ -102,18 +102,25 @@ The owner's decisions after Phase 1 refine the scope above.
 
 Stock splits (WMT in February 2024, GOOGL and AMZN in 2022) must be avoided by the choice of price window, or handled explicitly as the Yahoo note above requires.
 
-**Phases.**
+**Phases** (updated later on 2026-12-08, when the owner added Google login as Phase 3).
 1. Phase 2: real data and search (RAG).
-2. Phase 3: research skills, the full Critic and the on-screen report. This merges the earlier research and Critic/report phases.
-3. Phase 4: portfolio and risk.
-4. Phase 5: final UI pass.
-5. Phase 6: monitoring with charts.
+2. Phase 3: Google OAuth login.
+3. Phase 4: research skills, the full Critic and the on-screen report. This merges the earlier research and Critic/report phases.
+4. Phase 5: portfolio and risk.
+5. Phase 6: final UI pass.
+6. Phase 7: monitoring with charts.
 
 **Other decisions.**
 - **UI polish after every phase.** Each phase ends with a small UI pass so the demo always looks presentable.
-- **Login deferred.** It is not required for now; the app stays local and single-user.
+- **Google OAuth login is Phase 3.** The owner first deferred login, then added it.
+  - Sign-in with Google, a signed HttpOnly session cookie, and a local users table (Google ID, email, name).
+  - Every run and paper book gets an owner. Every lookup and approval checks it, and another user's run returns "not found".
+  - The OAuth consent screen stays in Google's Testing mode, so only listed test accounts can sign in.
+  - New libraries: Authlib and itsdangerous.
+  - Open item: Google's redirect rules may require `localhost` instead of `127.0.0.1`. Confirm this when creating the OAuth client.
+  - Review bar: this is security-sensitive code, so it gets a stricter review than the rest.
 - **Report on screen only.** No PDF export.
-- **Monitoring includes charts.** Value over time and comparison with an equal-weight baseline. A React charting library is added in Phase 6; candidate Recharts, with React 19 compatibility to be checked when it is added.
+- **Monitoring includes charts.** Value over time and comparison with an equal-weight baseline. A React charting library is added in Phase 7; candidate Recharts, with React 19 compatibility to be checked when it is added.
 - Admin console, speech and live trading stay deferred.
 
 ## Documentation impact
