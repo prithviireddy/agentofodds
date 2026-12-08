@@ -39,6 +39,8 @@ class RunState(TypedDict, total=False):
     error: dict | None
     book: dict | None
     report: dict | None
+    sources: dict
+    data_label: str
 
 
 def initial_state(run_id: str, profile: str, data=fixture_data) -> dict:
@@ -49,6 +51,8 @@ def initial_state(run_id: str, profile: str, data=fixture_data) -> dict:
         "symbols": list(data.SYMBOLS),
         "as_of": data.as_of().isoformat(),
         "cards": {},
+        "sources": {},
+        "data_label": data.data_label(),
         "revision_used": False,
         "revise_target": None,
         "revise_feedback": None,
@@ -57,6 +61,30 @@ def initial_state(run_id: str, profile: str, data=fixture_data) -> dict:
         "error": None,
         "book": None,
         "report": None,
+    }
+
+
+def _source_entries(symbol: str, evidence: list[dict], tools: list[dict]) -> dict:
+    """Every item shown to the analyst, keyed by its citation id, so a citation can be opened later."""
+    entries = {}
+    for item in evidence:
+        entries[item["id"]] = {"symbol": symbol, **item.get("source", {}), "text": item["text"]}
+    for tool in tools:
+        entries[tool["id"]] = {"symbol": symbol, "values": {key: value for key, value in tool.items() if key != "id"}}
+    return entries
+
+
+def _failed_card(symbol: str, exc: Exception) -> dict:
+    """The card stored for a company whose research call or output failed."""
+    return {
+        "company": symbol,
+        "status": "failed",
+        "stance": "AVOID",
+        "confidence": "low",
+        "findings": [],
+        "risks": [],
+        "limitations": [f"Research failed: {exc.status}"],
+        "error": {"status": exc.status, "message": str(exc)},
     }
 
 
@@ -98,6 +126,7 @@ def _proposal_id(state: dict) -> str:
 def build_graph(llm, store, checkpointer, data=fixture_data):
     """Compile the run workflow. Model calls go through `llm`; book writes go through `store`."""
     stats = data.price_statistics()
+    exclusions = stats.get("excluded", {})
     evidence = data.evidence()
     names = data.names()
     fill = data.fill()
@@ -109,12 +138,22 @@ def build_graph(llm, store, checkpointer, data=fixture_data):
         symbols = [only] if only else state["symbols"]
         feedback = state.get("revise_feedback") if only else None
         cards = dict(state.get("cards") or {})
+        sources = dict(state.get("sources") or {})
         for symbol in symbols:
-            cards[symbol] = run_analyst(llm, symbol, names[symbol], evidence[symbol], stats["tools"][symbol], feedback)
-        return {"cards": cards, "revise_target": None, "revise_feedback": None}
+            try:
+                cards[symbol] = run_analyst(
+                    llm, symbol, names[symbol], evidence[symbol], stats["tools"][symbol], feedback)
+            except (AgentError, LLMError) as exc:
+                # One company's failure becomes a failed card so the other companies still run.
+                cards[symbol] = _failed_card(symbol, exc)
+            sources.update(_source_entries(symbol, evidence[symbol], stats["tools"][symbol]))
+        if only is None and all(cards[symbol]["status"] == "failed" for symbol in symbols):
+            return {"cards": cards, "sources": sources, **_failure("no_candidates", "Research failed for every company")}
+        return {"cards": cards, "sources": sources, "revise_target": None, "revise_feedback": None}
 
     def check_eligibility(state):
-        return {"eligibility": eligibility.check(state["cards"], stats["observation_counts"], state["symbols"])}
+        result = eligibility.check(state["cards"], stats["observation_counts"], state["symbols"], exclusions)
+        return {"eligibility": result}
 
     @_guard
     def allocate(state):

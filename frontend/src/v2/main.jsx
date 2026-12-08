@@ -75,8 +75,82 @@ function readable(code) {
   return String(code ?? "").replaceAll("_", " ");
 }
 
+const SECTION_LABELS = {
+  item1: "Item 1 (Business)",
+  item1a: "Item 1A (Risk Factors)",
+  item7: "Item 7 (MD&A)",
+  full: "Full filing text",
+};
+
 function Badge({ tone, children }) {
   return <span className={`badge badge-${tone}`}>{children}</span>;
+}
+
+/** The text behind one citation: a 10-K passage with its filing details, or the price statistics a tool returned. */
+function SourcePanel({ id, source }) {
+  if (source.values) {
+    return (
+      <div className="source-panel">
+        <strong>{source.symbol} price statistics</strong>
+        <span className="muted">{id}</span>
+        <ul>
+          {Object.entries(source.values).map(([key, value]) => (
+            <li key={key}>
+              {readable(key)}: {String(value)}
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+  return (
+    <div className="source-panel">
+      <strong>
+        {source.symbol} ·{" "}
+        {SECTION_LABELS[source.section] ?? readable(source.section)}
+      </strong>
+      <span className="muted">
+        Filed {source.filed ?? "—"} · filing {source.filing_id ?? "—"}
+      </span>
+      <span className="source-text">{source.text}</span>
+      {source.url ? (
+        <a href={source.url} target="_blank" rel="noreferrer">
+          Open the SEC filing
+        </a>
+      ) : null}
+    </div>
+  );
+}
+
+/** Citation ids of one finding. An id with a known source opens its panel when clicked. */
+function Citations({ ids, sources }) {
+  const [open, setOpen] = useState(null);
+  const shown = open && sources?.[open] ? open : null;
+  return (
+    <div className="citations">
+      <span>Cited:</span>
+      <span className="cite-list">
+        {ids.map((id) =>
+          sources?.[id] ? (
+            <button
+              type="button"
+              key={id}
+              className="cite"
+              aria-expanded={shown === id}
+              onClick={() => setOpen(shown === id ? null : id)}
+            >
+              {id}
+            </button>
+          ) : (
+            <span key={id} className="cite-missing">
+              {id}
+            </span>
+          ),
+        )}
+      </span>
+      {shown ? <SourcePanel id={shown} source={sources[shown]} /> : null}
+    </div>
+  );
 }
 
 function ProfileForm({ profile, onProfile, onRun, busy }) {
@@ -113,7 +187,7 @@ function ProfileForm({ profile, onProfile, onRun, busy }) {
   );
 }
 
-function ResearchCards({ cards }) {
+function ResearchCards({ cards, sources }) {
   const entries = Object.entries(cards ?? {});
   if (entries.length === 0) {
     return <p className="muted">No research cards yet.</p>;
@@ -125,6 +199,7 @@ function ResearchCards({ cards }) {
         const risks = card?.risks ?? [];
         const limitations = card?.limitations ?? [];
         const insufficient = card?.status === "insufficient_evidence";
+        const failed = card?.status === "failed";
         return (
           <article
             className="card"
@@ -138,16 +213,26 @@ function ResearchCards({ cards }) {
                   <span className="muted"> · {card.company}</span>
                 ) : null}
               </h3>
-              {card?.stance ? (
+              {failed ? (
+                <Badge tone="failed">Research failed</Badge>
+              ) : card?.stance ? (
                 <Badge tone={String(card.stance).toLowerCase()}>
                   {card.stance}
                 </Badge>
               ) : null}
             </header>
-            <p className="muted">
-              Confidence: {readable(card?.confidence) || "—"}
-              {insufficient ? " · insufficient evidence" : ""}
-            </p>
+            {failed ? (
+              <p className="card-error" role="alert">
+                {card?.error?.message ||
+                  readable(card?.error?.status) ||
+                  "Research failed."}
+              </p>
+            ) : (
+              <p className="muted">
+                Confidence: {readable(card?.confidence) || "—"}
+                {insufficient ? " · insufficient evidence" : ""}
+              </p>
+            )}
             {findings.length > 0 ? (
               <ul className="findings">
                 {findings.map((finding, index) => (
@@ -155,9 +240,7 @@ function ResearchCards({ cards }) {
                     <span className="skill">{readable(finding?.skill)}</span>
                     <span>{finding?.text ?? ""}</span>
                     {(finding?.citations ?? []).length > 0 ? (
-                      <span className="citations">
-                        Cited: {finding.citations.join(", ")}
-                      </span>
+                      <Citations ids={finding.citations} sources={sources} />
                     ) : null}
                   </li>
                 ))}
@@ -244,13 +327,18 @@ function Allocation({ allocation, rationale }) {
           <tbody>
             {weights.map(([symbol, weight]) => {
               const holding = bySymbol[symbol];
+              const held = Number(weight) > 0;
               return (
                 <tr key={symbol}>
                   <th scope="row">{symbol}</th>
                   <td>{percent(weight)}</td>
                   <td>{money(allocation.amounts?.[symbol])}</td>
-                  <td>{holding?.recommendation ?? "—"}</td>
-                  <td>{holding?.reason ?? "—"}</td>
+                  <td>{held ? (holding?.recommendation ?? "—") : "—"}</td>
+                  <td>
+                    {held
+                      ? (holding?.reason ?? "—")
+                      : "Not held (optimiser weight 0)"}
+                  </td>
                 </tr>
               );
             })}
@@ -282,6 +370,16 @@ function Rationale({ rationale, critic }) {
         </p>
       ) : null}
       {critic?.feedback ? <p className="muted">{critic.feedback}</p> : null}
+      {critic?.notes?.length ? (
+        <>
+          <p className="muted">Reviewer notes</p>
+          <ul>
+            {critic.notes.map((note, index) => (
+              <li key={index}>{note}</li>
+            ))}
+          </ul>
+        </>
+      ) : null}
     </section>
   );
 }
@@ -420,6 +518,9 @@ function App() {
                   Run {run.run_id} · profile {run.profile} ·{" "}
                   {STATUS_LABELS[run.status] ?? readable(run.status)}
                 </p>
+                {run.data_label ? (
+                  <p className="data-label">Data: {run.data_label}</p>
+                ) : null}
                 {runError ? (
                   <div className="notice" role="alert">
                     {runError.message || readable(runError.status)}
@@ -427,7 +528,7 @@ function App() {
                 ) : null}
                 <section aria-labelledby="research-title">
                   <h2 id="research-title">Research</h2>
-                  <ResearchCards cards={run.cards} />
+                  <ResearchCards cards={run.cards} sources={run.sources} />
                 </section>
                 <Eligibility eligibility={run.eligibility} />
                 <Allocation

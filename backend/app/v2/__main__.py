@@ -24,7 +24,7 @@ def main(argv=None) -> int:
     if url is None:
         print("AOO_DATABASE_URL is not set. Add it to .env (see .env.example).", file=sys.stderr)
         return 2
-    if db.current_revision(url) != "0001":
+    if db.current_revision(url) != "0002":
         print("The v2 database is not migrated. Run: uv run --locked alembic upgrade head", file=sys.stderr)
         return 2
 
@@ -33,8 +33,9 @@ def main(argv=None) -> int:
         checkpointer = PostgresSaver(pool)
         checkpointer.setup()
         store = PostgresStore(url)
-        graph = build_graph(make_llm(), store, checkpointer)
-        app = create_app(RunService(graph, store), port=args.port)
+        data = settings.data_module()
+        graph = build_graph(make_llm(), store, checkpointer, data)
+        app = create_app(RunService(graph, store, data), port=args.port)
         uvicorn.run(app, host="127.0.0.1", port=args.port)
     finally:
         pool.close()

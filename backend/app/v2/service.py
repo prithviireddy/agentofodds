@@ -22,13 +22,25 @@ def _config(run_id: str) -> dict:
     return {"configurable": {"thread_id": run_id}}
 
 
+def _cited_sources(cards: dict, sources: dict) -> dict:
+    """Only the sources that a finding in a research card cites, in citation order."""
+    ids = []
+    for card in cards.values():
+        for finding in (card or {}).get("findings") or []:
+            ids.extend(finding.get("citations") or [])
+    return {citation: sources[citation] for citation in dict.fromkeys(ids) if citation in sources}
+
+
 def _view(run_id: str, profile: str, values: dict) -> dict:
     """The run as the frontend reads it. Every value comes from graph state, never from model text."""
+    cards = values.get("cards") or {}
     return {
         "run_id": run_id,
         "profile": profile,
         "status": values.get("status", "running"),
-        "cards": values.get("cards") or {},
+        "cards": cards,
+        "sources": _cited_sources(cards, values.get("sources") or {}),
+        "data_label": values.get("data_label"),
         "eligibility": values.get("eligibility"),
         "allocation": values.get("allocation"),
         "rationale": values.get("rationale"),

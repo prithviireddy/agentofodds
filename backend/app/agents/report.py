@@ -1,8 +1,11 @@
 """Final report assembled in Python from the completed run state. No model text is used for numbers."""
 
+from decimal import Decimal
+
 from backend.app.domain.paper import display
 
 TITLE = "Agent of Odds research and paper portfolio"
+NOT_HELD_REASON = "Not held (optimiser weight 0)"
 
 
 def build_report(state: dict) -> dict:
@@ -26,12 +29,14 @@ def build_report(state: dict) -> dict:
 
     holdings = []
     for symbol, weight in allocation["weights"].items():
+        held = Decimal(weight) > 0
         holdings.append({
             "symbol": symbol,
             "weight": weight,
             "amount": allocation["amounts"][symbol],
-            "recommendation": reasons[symbol]["recommendation"],
-            "reason": reasons[symbol]["reason"],
+            "held": held,
+            "recommendation": reasons[symbol]["recommendation"] if held else None,
+            "reason": reasons[symbol]["reason"] if held else NOT_HELD_REASON,
         })
 
     book = None
@@ -63,6 +68,6 @@ def build_report(state: dict) -> dict:
         "cash": {"weight": allocation["cash_weight"], "amount": allocation["cash_amount"]},
         "volatility": allocation["volatility"],
         "summary": rationale["summary"],
-        "critic": {"decision": critic["decision"], "feedback": critic["feedback"]},
+        "critic": {"decision": critic["decision"], "feedback": critic["feedback"], "notes": critic["notes"]},
         "book": book,
     }

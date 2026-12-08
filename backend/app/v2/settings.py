@@ -8,6 +8,7 @@ from backend.app.sec_probe import load_dotenv
 ROOT = Path(__file__).resolve().parents[3]
 MODEL_CONFIG_PATH = ROOT / "config/model_v2.toml"
 DEFAULT_MODEL_CONFIG = {"provider": "fixture", "model": "anthropic/claude-haiku-5-5"}
+DEFAULT_DATA_CONFIG = {"data_source": "fixture", "embed_model": "openai/text-embedding-3-small"}
 
 
 def load_env() -> None:
@@ -21,11 +22,35 @@ def database_url(test: bool = False) -> str | None:
     return os.environ.get(name, "").strip() or None
 
 
-def model_config() -> dict:
-    """Read the top-level keys of config/model_v2.toml, falling back to the offline fixture provider."""
+def _read_config() -> dict:
     with MODEL_CONFIG_PATH.open("rb") as file:
-        values = tomllib.load(file)
+        return tomllib.load(file)
+
+
+def model_config() -> dict:
+    """The LLM provider and model from config/model_v2.toml, falling back to the offline fixture provider."""
+    values = _read_config()
     return {key: values.get(key, default) for key, default in DEFAULT_MODEL_CONFIG.items()}
+
+
+def data_config() -> dict:
+    """The run data source and embedding model from config/model_v2.toml (FEAT-0003)."""
+    values = _read_config()
+    return {key: values.get(key, default) for key, default in DEFAULT_DATA_CONFIG.items()}
+
+
+def data_module():
+    """The data source for runs: fixture_data (synthetic, default) or snapshot_data (stored SEC and Yahoo data)."""
+    source = data_config()["data_source"]
+    if source == "fixture":
+        from backend.app.v2 import fixture_data
+
+        return fixture_data
+    if source == "snapshot":
+        from backend.app.v2 import snapshot_data
+
+        return snapshot_data
+    raise ValueError(f"Unknown data_source in config/model_v2.toml: {source}")
 
 
 def make_llm():

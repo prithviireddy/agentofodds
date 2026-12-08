@@ -6,6 +6,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
 from backend.app.llm.fixture import FixtureLLM
+from backend.app.llm.port import LLMError
 from backend.app.v2 import fixture_data
 from backend.app.v2.graph import build_graph, initial_state
 from backend.app.v2.store import MemoryStore
@@ -32,7 +33,7 @@ def scripted_critic(decisions):
         if role == "critic":
             if decisions:
                 return decisions.pop(0)
-            return {"decision": "APPROVE", "target": None, "feedback": ""}
+            return {"decision": "APPROVE", "target": None, "feedback": "", "notes": []}
         return fixture_data.default_responder(role, system, user)
 
     return responder, counts
@@ -95,7 +96,7 @@ class FullFlowTests(GraphTestCase):
 
 class CriticRevisionTests(GraphTestCase):
     def test_revise_research_once_then_approve(self):
-        revise = {"decision": "REVISE", "target": "research:MSFT", "feedback": "Check the MSFT finding."}
+        revise = {"decision": "REVISE", "target": "research:MSFT", "feedback": "Check the MSFT finding.", "notes": []}
         responder, counts = scripted_critic([revise])
         self.make(responder)
         state = self.start()
@@ -104,11 +105,55 @@ class CriticRevisionTests(GraphTestCase):
         self.assertEqual(self.approve(state["proposal_id"])["status"], "completed")
 
     def test_revise_twice_is_rejected(self):
-        revise = {"decision": "REVISE", "target": "research:MSFT", "feedback": "Again."}
+        revise = {"decision": "REVISE", "target": "research:MSFT", "feedback": "Again.", "notes": []}
         responder, _ = scripted_critic([revise, revise])
         self.make(responder)
         state = self.start()
         self.assertEqual(state["status"], "rejected")
+        self.assertIsNone(self.store.get_book(self.run_id))
+
+
+def bad_citation_responder(bad_symbol):
+    """Default behaviour, except the analyst cites an id that was never supplied for one company."""
+
+    def responder(role, system, user):
+        result = fixture_data.default_responder(role, system, user)
+        if role == "analyst" and json.loads(user)["company"] == bad_symbol:
+            finding = dict(result["findings"][0], citations=["doc:unsupplied:99"])
+            result = dict(result, findings=[finding] + result["findings"][1:])
+        return result
+
+    return responder
+
+
+def provider_down_responder(role, system, user):
+    if role == "analyst":
+        raise LLMError("provider_error", "Provider unavailable.")
+    return fixture_data.default_responder(role, system, user)
+
+
+class ResearchFailureTests(GraphTestCase):
+    def test_one_company_failing_is_excluded_and_run_still_awaits_approval(self):
+        self.make(bad_citation_responder("MSFT"))
+        state = self.start("moderate")
+        self.assertEqual(state["status"], "awaiting_approval")
+        failed = state["cards"]["MSFT"]
+        self.assertEqual(failed["status"], "failed")
+        self.assertEqual(failed["findings"], [])
+        self.assertEqual(failed["error"]["status"], "invalid_research")
+        self.assertEqual(failed["limitations"], ["Research failed: invalid_research"])
+        self.assertEqual(state["cards"]["JPM"]["status"], "success")
+        self.assertNotIn("MSFT", state["eligibility"]["eligible"])
+        self.assertEqual(state["eligibility"]["excluded"]["MSFT"], ["research_failed"])
+        self.assertEqual(self.approve(state["proposal_id"])["status"], "completed")
+
+    def test_every_company_failing_fails_run_with_no_candidates(self):
+        self.make(provider_down_responder)
+        state = self.start("moderate")
+        self.assertEqual(state["status"], "failed")
+        self.assertEqual(state["error"], {"status": "no_candidates", "message": "Research failed for every company"})
+        self.assertEqual({card["status"] for card in state["cards"].values()}, {"failed"})
+        self.assertEqual(state["cards"]["JPM"]["error"]["status"], "provider_error")
         self.assertIsNone(self.store.get_book(self.run_id))
 
 

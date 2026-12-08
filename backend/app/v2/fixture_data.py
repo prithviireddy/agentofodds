@@ -32,6 +32,11 @@ def as_of():
     return timestamp(_workflow()["as_of"])
 
 
+def data_label() -> str:
+    """Shown on every run so nobody mistakes the invented evidence for real data."""
+    return "Synthetic test data"
+
+
 def names() -> dict[str, str]:
     """Company names for the selected symbols."""
     companies = _companies()
@@ -118,5 +123,5 @@ def default_responder(role: str, system: str, user: str) -> dict:
         return {"summary": "Allocation follows the minimum-variance optimiser within the chosen profile.",
                 "holdings": holdings}
     if role == "critic":
-        return {"decision": "APPROVE", "target": None, "feedback": ""}
+        return {"decision": "APPROVE", "target": None, "feedback": "", "notes": []}
     raise ValueError(f"Unknown agent role: {role}")

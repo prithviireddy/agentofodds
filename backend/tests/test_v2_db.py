@@ -18,7 +18,7 @@ def setUpModule():
     if not URL:
         raise unittest.SkipTest("AOO_TEST_DATABASE_URL is not set")
     with psycopg.connect(URL, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS paper_books, runs, alembic_version")
+        conn.execute("DROP TABLE IF EXISTS paper_books, runs, passages, query_vectors, source_snapshots, alembic_version")
     db.upgrade(URL)
     db.upgrade(URL)
 
@@ -36,8 +36,8 @@ class PostgresStoreTests(unittest.TestCase):
         with psycopg.connect(URL) as conn:
             return conn.execute("SELECT count(*) FROM paper_books WHERE run_id = %s", (run_id,)).fetchone()[0]
 
-    def test_revision_is_0001_after_repeated_upgrade(self):
-        self.assertEqual(db.current_revision(URL), "0001")
+    def test_revision_is_0002_after_repeated_upgrade(self):
+        self.assertEqual(db.current_revision(URL), "0002")
 
     def test_open_book_twice_with_same_proposal_stores_one_row(self):
         first = self.store.open_book(self.run_id, self.proposal, {"balances": {"cash": "0"}})

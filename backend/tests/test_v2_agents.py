@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from backend.app.agents import analyst, critic, eligibility, portfolio, report
 from backend.app.agents.errors import AgentError
+from backend.app.agents.text import first, trim
 from backend.app.agents.profiles import policy_for, policy_from_dict, policy_to_dict
 from backend.app.llm.fixture import FixtureLLM
 from backend.app.llm.port import LLMResult
@@ -142,6 +143,53 @@ class AnalystTest(unittest.TestCase):
         # The module-level schema must not be mutated by the per-call copy.
         self.assertNotIn("const", analyst.ANALYST_SCHEMA["properties"]["company"])
 
+    def test_seven_findings_are_trimmed_to_the_first_five(self):
+        long = card("MSFT")
+        long["findings"] = [dict(long["findings"][0], text=f"Finding {i}.") for i in range(7)]
+        result, _ = self.run_with(long)
+        self.assertEqual(len(result["findings"]), 5)
+        self.assertEqual([f["text"] for f in result["findings"]], [f"Finding {i}." for i in range(5)])
+
+    def test_over_long_finding_text_is_trimmed_at_a_word_boundary(self):
+        long = card("MSFT")
+        long["findings"][0]["text"] = "Revenue grew steadily. " * 60
+        result, _ = self.run_with(long)
+        text = result["findings"][0]["text"]
+        self.assertLessEqual(len(text), 600)
+        self.assertTrue(text.endswith("…"))
+        self.assertTrue(text[:-1].endswith("steadily."))
+
+    def test_over_long_risks_and_limitations_are_trimmed(self):
+        long = card("MSFT")
+        long["risks"] = ["Margin pressure from competition " * 20] * 7
+        long["limitations"] = ["Short history. " * 40] * 6
+        result, _ = self.run_with(long)
+        self.assertEqual(len(result["risks"]), 5)
+        self.assertEqual(len(result["limitations"]), 5)
+        for text in result["risks"] + result["limitations"]:
+            self.assertLessEqual(len(text), 300)
+            self.assertTrue(text.endswith("…"))
+
+    def test_success_with_no_findings_is_still_rejected(self):
+        bad = card("MSFT")
+        bad["findings"] = []
+        with self.assertRaises(AgentError) as ctx:
+            self.run_with(bad)
+        self.assertEqual(ctx.exception.status, "invalid_research")
+
+    def test_trim_helpers(self):
+        self.assertEqual(trim("short", 10), "short")
+        self.assertEqual(trim("alpha beta gamma", 12), "alpha beta…")
+        self.assertEqual(len(trim("x" * 50, 10)), 10)
+        self.assertEqual(first([1, 2, 3, 4], 2), [1, 2])
+
+    def test_system_prompt_states_the_output_limits(self):
+        prompt = analyst.SYSTEM_PROMPT
+        self.assertIn("1 to 5 findings", prompt)
+        self.assertIn("600 characters", prompt)
+        self.assertIn("at most 5 risks", prompt)
+        self.assertIn("at most 5 limitations", prompt)
+
     def test_no_evidence_or_tools_gives_insufficient_card_without_model_call(self):
         llm = FixtureLLM(lambda role, system, user: self.fail("model must not be called"))
         result = analyst.run_analyst(llm, "MSFT", "Microsoft", [], [])
@@ -158,6 +206,15 @@ class EligibilityTest(unittest.TestCase):
         result = eligibility.check(cards, counts, INDEX)
         self.assertEqual(result["eligible"], ["MSFT", "JNJ"])
         self.assertEqual(result["excluded"], {"JPM": ["stance_avoid"]})
+
+    def test_failed_research_is_excluded_as_research_failed(self):
+        failed = {"company": "JPM", "status": "failed", "stance": "AVOID", "confidence": "low", "findings": [],
+                  "risks": [], "limitations": ["Research failed: invalid_research"],
+                  "error": {"status": "invalid_research", "message": "too many findings for JPM"}}
+        cards = {"MSFT": card("MSFT"), "JPM": failed, "JNJ": card("JNJ")}
+        result = eligibility.check(cards, {"MSFT": 10, "JPM": 10, "JNJ": 10}, INDEX)
+        self.assertEqual(result["eligible"], ["MSFT", "JNJ"])
+        self.assertEqual(result["excluded"], {"JPM": ["research_failed"]})
 
     def test_too_few_returns_and_missing_card_are_excluded(self):
         cards = {"MSFT": card("MSFT"), "JPM": card("JPM", status="insufficient_evidence")}
@@ -206,6 +263,21 @@ class PortfolioTest(unittest.TestCase):
             portfolio.write_rationale(llm, allocation, cards)
         self.assertEqual(ctx.exception.status, "invalid_rationale")
 
+    def test_over_long_rationale_text_is_trimmed(self):
+        allocation = allocation_for()
+        cards = {s: card(s) for s in INDEX}
+        output = fake_rationale(allocation["weights"])
+        output["summary"] = "The optimiser balanced risk across holdings. " * 30
+        output["holdings"][0]["reason"] = "Research supports this holding well. " * 20
+        llm = FixtureLLM(lambda role, system, user: output)
+        result = portfolio.write_rationale(llm, allocation, cards)
+        self.assertLessEqual(len(result["summary"]), 800)
+        self.assertTrue(result["summary"].endswith("…"))
+        reason = result["holdings"][0]["reason"]
+        self.assertLessEqual(len(reason), 300)
+        self.assertTrue(reason.endswith("…"))
+        self.assertEqual(llm.calls, ["rationale"])
+
     def test_rationale_with_wrong_symbol_set_is_rejected(self):
         allocation = allocation_for()
         cards = {s: card(s) for s in INDEX}
@@ -236,6 +308,119 @@ class PortfolioTest(unittest.TestCase):
         self.assertEqual(llm.calls, ["rationale"])
 
 
+class ZeroWeightRationaleTest(unittest.TestCase):
+    """Eligible symbols the optimiser gives weight 0 are not held and need no rationale entry."""
+
+    def zero_weight_allocation(self):
+        allocation = allocation_for("moderate")
+        allocation["weights"]["JNJ"] = "0"
+        allocation["amounts"]["JNJ"] = "0"
+        return allocation
+
+    def test_zero_weight_symbol_omitted_by_model_is_accepted(self):
+        allocation = self.zero_weight_allocation()
+        cards = {s: card(s) for s in INDEX}
+        output = fake_rationale(["MSFT", "JPM"])
+        llm = FixtureLLM(lambda role, system, user: output)
+        result = portfolio.write_rationale(llm, allocation, cards)
+        self.assertEqual([h["symbol"] for h in result["holdings"]], ["MSFT", "JPM"])
+        self.assertEqual(llm.calls, ["rationale"])
+
+    def test_model_payload_contains_only_held_symbols(self):
+        allocation = self.zero_weight_allocation()
+        cards = {s: card(s) for s in INDEX}
+        users = []
+
+        def responder(role, system, user):
+            users.append(json.loads(user))
+            return fake_rationale(["MSFT", "JPM"])
+
+        portfolio.write_rationale(FixtureLLM(responder), allocation, cards)
+        payload = users[0]
+        self.assertEqual(set(payload["weights"]), {"MSFT", "JPM"})
+        self.assertEqual(set(payload["research"]), {"MSFT", "JPM"})
+        self.assertEqual(payload["cash_weight"], allocation["cash_weight"])
+        self.assertNotIn("previous_error", payload)
+
+    def test_listing_zero_weight_symbol_is_rejected(self):
+        allocation = self.zero_weight_allocation()
+        cards = {s: card(s) for s in INDEX}
+        llm = FixtureLLM(lambda role, system, user: fake_rationale(INDEX))
+        with self.assertRaises(AgentError) as ctx:
+            portfolio.write_rationale(llm, allocation, cards)
+        self.assertEqual(ctx.exception.status, "invalid_rationale")
+        self.assertEqual(llm.calls, ["rationale", "rationale"])
+
+
+class ResearchRecommendationTest(unittest.TestCase):
+    """The holding recommendation is fixed by the research stance, not by the model."""
+
+    def setUp(self):
+        self.allocation = allocation_for()
+        self.cards = {"MSFT": card("MSFT"), "JPM": card("JPM", stance="HOLD"), "JNJ": card("JNJ")}
+
+    def test_model_buy_for_hold_card_becomes_hold_without_exception(self):
+        output = fake_rationale(self.allocation["weights"])  # model says BUY for every holding
+        llm = FixtureLLM(lambda role, system, user: output)
+        result = portfolio.write_rationale(llm, self.allocation, self.cards)
+        by_symbol = {h["symbol"]: h for h in result["holdings"]}
+        self.assertEqual(by_symbol["JPM"]["recommendation"], "HOLD")
+        self.assertEqual(by_symbol["MSFT"]["recommendation"], "BUY")
+        self.assertEqual(by_symbol["JNJ"]["recommendation"], "BUY")
+        for holding in result["holdings"]:
+            self.assertEqual(holding["recommendation_source"], "research_card")
+        self.assertEqual(by_symbol["JPM"]["reason"], "Research supports this holding.")
+        self.assertEqual(llm.calls, ["rationale"])
+
+    def test_payload_contains_required_recommendation_per_held_symbol(self):
+        users = []
+
+        def responder(role, system, user):
+            users.append(json.loads(user))
+            return fake_rationale(self.allocation["weights"])
+
+        portfolio.write_rationale(FixtureLLM(responder), self.allocation, self.cards)
+        research = users[0]["research"]
+        self.assertEqual(research["JPM"]["required_recommendation"], "HOLD")
+        self.assertEqual(research["MSFT"]["required_recommendation"], "BUY")
+        self.assertEqual(research["JNJ"]["required_recommendation"], "BUY")
+
+    def test_system_prompt_fixes_recommendation_to_research_stance(self):
+        self.assertIn("recommendation must equal its research card stance", portfolio.RATIONALE_SYSTEM)
+
+
+class RationaleRetryTest(unittest.TestCase):
+    def test_invalid_first_reply_then_valid_second_reply_succeeds_with_two_calls(self):
+        allocation = allocation_for()
+        cards = {s: card(s) for s in INDEX}
+        bad = fake_rationale(allocation["weights"])
+        bad["holdings"][0]["reason"] = "Holds 40 percent."
+        good = fake_rationale(allocation["weights"])
+        users = []
+
+        def responder(role, system, user):
+            users.append(json.loads(user))
+            return bad if len(users) == 1 else good
+
+        llm = FixtureLLM(responder)
+        result = portfolio.write_rationale(llm, allocation, cards)
+        self.assertEqual([h["symbol"] for h in result["holdings"]], INDEX)
+        self.assertEqual(llm.calls, ["rationale", "rationale"])
+        self.assertNotIn("previous_error", users[0])
+        self.assertIn("must not contain digits", users[1]["previous_error"])
+
+    def test_both_replies_invalid_raises_invalid_rationale(self):
+        allocation = allocation_for()
+        cards = {s: card(s) for s in INDEX}
+        bad = fake_rationale(allocation["weights"])
+        bad["holdings"][0]["reason"] = "Holds 40 percent."
+        llm = FixtureLLM(lambda role, system, user: bad)
+        with self.assertRaises(AgentError) as ctx:
+            portfolio.write_rationale(llm, allocation, cards)
+        self.assertEqual(ctx.exception.status, "invalid_rationale")
+        self.assertEqual(llm.calls, ["rationale", "rationale"])
+
+
 class CriticTest(unittest.TestCase):
     def setUp(self):
         self.allocation = allocation_for()
@@ -256,34 +441,70 @@ class CriticTest(unittest.TestCase):
         result = critic.review(llm, self.cards, self.evidence, self.tools, self.allocation, self.rationale, False)
         self.assertEqual(result["decision"], "REJECT")
         self.assertEqual(result["source"], "code")
+        self.assertEqual(result["notes"], [])
         self.assertIn("Constraint check failed", result["feedback"])
         self.assertEqual(llm.calls, [])
 
     def test_approve_from_model(self):
-        result, llm = self.review_with({"decision": "APPROVE", "target": None, "feedback": ""})
+        result, llm = self.review_with({"decision": "APPROVE", "target": None, "feedback": "", "notes": []})
         self.assertEqual(result["decision"], "APPROVE")
         self.assertEqual(result["source"], "model")
         self.assertEqual(llm.calls, ["critic"])
 
+    def test_approve_with_notes_is_accepted(self):
+        notes = ["Wording: 'has not yet shown synergies' is stronger than the cited passage."]
+        result, _ = self.review_with({"decision": "APPROVE", "target": None, "feedback": "", "notes": notes})
+        self.assertEqual(result["decision"], "APPROVE")
+        self.assertEqual(result["notes"], notes)
+        self.assertEqual(result["source"], "model")
+
+    def test_missing_notes_is_invalid_review(self):
+        with self.assertRaises(AgentError) as ctx:
+            self.review_with({"decision": "APPROVE", "target": None, "feedback": ""})
+        self.assertEqual(ctx.exception.status, "invalid_review")
+
+    def test_too_many_and_too_long_notes_are_trimmed(self):
+        output = {"decision": "APPROVE", "target": None, "feedback": "", "notes": ["Wording issue here. " * 30] * 6}
+        result, _ = self.review_with(output)
+        self.assertEqual(result["decision"], "APPROVE")
+        self.assertEqual(len(result["notes"]), 5)
+        for note in result["notes"]:
+            self.assertLessEqual(len(note), 300)
+            self.assertTrue(note.endswith("…"))
+
+    def test_over_long_revise_feedback_is_trimmed(self):
+        output = {"decision": "REVISE", "target": "portfolio", "feedback": "Fix the rationale wording. " * 40,
+                  "notes": []}
+        result, _ = self.review_with(output)
+        self.assertEqual(result["decision"], "REVISE")
+        self.assertLessEqual(len(result["feedback"]), 400)
+        self.assertTrue(result["feedback"].endswith("…"))
+
+    def test_unknown_symbol_research_target_stays_strict_when_feedback_is_long(self):
+        output = {"decision": "REVISE", "target": "research:IBM", "feedback": "Fix. " * 100, "notes": []}
+        with self.assertRaises(AgentError) as ctx:
+            self.review_with(output)
+        self.assertEqual(ctx.exception.status, "invalid_review")
+
     def test_revise_on_second_round_becomes_reject(self):
-        output = {"decision": "REVISE", "target": "portfolio", "feedback": "Tighten the rationale."}
+        output = {"decision": "REVISE", "target": "portfolio", "feedback": "Tighten the rationale.", "notes": []}
         result, _ = self.review_with(output, revision_used=True)
         self.assertEqual(result["decision"], "REJECT")
         self.assertTrue(result["feedback"].startswith("A second revision is not allowed"))
         self.assertLessEqual(len(result["feedback"]), 400)
 
     def test_revise_on_first_round_is_kept(self):
-        output = {"decision": "REVISE", "target": "research:JPM", "feedback": "Check the JPM citation."}
+        output = {"decision": "REVISE", "target": "research:JPM", "feedback": "Check the JPM citation.", "notes": []}
         result, _ = self.review_with(output)
         self.assertEqual(result["decision"], "REVISE")
         self.assertEqual(result["target"], "research:JPM")
 
     def test_invalid_targets_are_rejected(self):
         bad_outputs = [
-            {"decision": "REVISE", "target": "research:IBM", "feedback": "x"},
-            {"decision": "REVISE", "target": "everything", "feedback": "x"},
-            {"decision": "APPROVE", "target": "portfolio", "feedback": ""},
-            {"decision": "REVISE", "target": None, "feedback": "x"},
+            {"decision": "REVISE", "target": "research:IBM", "feedback": "x", "notes": []},
+            {"decision": "REVISE", "target": "everything", "feedback": "x", "notes": []},
+            {"decision": "APPROVE", "target": "portfolio", "feedback": "", "notes": []},
+            {"decision": "REVISE", "target": None, "feedback": "x", "notes": []},
         ]
         for output in bad_outputs:
             with self.subTest(output=output):
@@ -292,14 +513,14 @@ class CriticTest(unittest.TestCase):
                 self.assertEqual(ctx.exception.status, "invalid_review")
 
     def test_lowercase_research_target_is_normalised(self):
-        output = {"decision": "REVISE", "target": "research:msft", "feedback": "Check the MSFT citation."}
+        output = {"decision": "REVISE", "target": "research:msft", "feedback": "Check the MSFT citation.", "notes": []}
         result, _ = self.review_with(output)
         self.assertEqual(result["decision"], "REVISE")
         self.assertEqual(result["target"], "research:MSFT")
 
     def test_unknown_field_is_rejected(self):
         with self.assertRaises(AgentError):
-            self.review_with({"decision": "APPROVE", "target": None, "feedback": "", "score": 1})
+            self.review_with({"decision": "APPROVE", "target": None, "feedback": "", "notes": [], "score": 1})
 
 
 class ReportTest(unittest.TestCase):
@@ -314,7 +535,8 @@ class ReportTest(unittest.TestCase):
             "eligibility": {"eligible": INDEX, "excluded": {}},
             "allocation": allocation,
             "rationale": rationale,
-            "critic": {"decision": "APPROVE", "target": None, "feedback": "", "source": "model"},
+            "critic": {"decision": "APPROVE", "target": None, "feedback": "",
+                       "notes": ["Wording: prefer the cited passage's phrasing."], "source": "model"},
             "proposal_id": "abc",
             "book": {
                 "proposal_id": "abc",
@@ -324,6 +546,7 @@ class ReportTest(unittest.TestCase):
         }
         report_data = report.build_report(state)
         self.assertEqual(report_data["title"], report.TITLE)
+        self.assertEqual(report_data["critic"]["notes"], ["Wording: prefer the cited passage's phrasing."])
         self.assertEqual([row["symbol"] for row in report_data["research"]], INDEX)
         self.assertEqual(report_data["allocation"][0]["amount"], allocation["amounts"]["MSFT"])
         self.assertEqual(report_data["cash"]["amount"], allocation["cash_amount"])
@@ -343,10 +566,33 @@ class ReportTest(unittest.TestCase):
             "eligibility": {"eligible": INDEX, "excluded": {}},
             "allocation": allocation,
             "rationale": fake_rationale(allocation["weights"]),
-            "critic": {"decision": "APPROVE", "target": None, "feedback": ""},
+            "critic": {"decision": "APPROVE", "target": None, "feedback": "", "notes": []},
             "book": None,
         }
         self.assertIsNone(report.build_report(state)["book"])
+
+    def test_report_marks_zero_weight_symbols_not_held(self):
+        allocation = allocation_for()
+        allocation["weights"]["JNJ"] = "0"
+        allocation["amounts"]["JNJ"] = "0"
+        state = {
+            "profile": "moderate", "as_of": AS_OF.isoformat(), "symbols": INDEX,
+            "cards": {s: card(s) for s in INDEX},
+            "eligibility": {"eligible": INDEX, "excluded": {}},
+            "allocation": allocation,
+            "rationale": fake_rationale(["MSFT", "JPM"]),
+            "critic": {"decision": "APPROVE", "target": None, "feedback": "", "notes": []},
+            "book": None,
+        }
+        rows = {row["symbol"]: row for row in report.build_report(state)["allocation"]}
+        self.assertEqual(set(rows), set(INDEX))
+        self.assertFalse(rows["JNJ"]["held"])
+        self.assertIsNone(rows["JNJ"]["recommendation"])
+        self.assertEqual(rows["JNJ"]["reason"], "Not held (optimiser weight 0)")
+        self.assertTrue(rows["MSFT"]["held"])
+        self.assertEqual(rows["MSFT"]["recommendation"], "BUY")
+        self.assertEqual(rows["MSFT"]["reason"], "Research supports this holding.")
+        self.assertEqual(rows["JNJ"]["weight"], "0")
 
 
 if __name__ == "__main__":

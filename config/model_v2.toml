@@ -1,3 +1,8 @@
 # v2 LLM settings. provider: "fixture" (offline, default) or "litellm" (live calls via LITELLM_BASE_URL / LITELLM_API_KEY in .env)
 provider = "fixture"
 model = "anthropic/claude-haiku-5-5"
+
+# Evidence for runs: "fixture" (synthetic, offline, default) or "snapshot" (real SEC 10-K passages and Yahoo prices stored by ingest)
+data_source = "snapshot"
+# Embedding model for 10-K passages and query vectors (LiteLLM, 1536 dimensions)
+embed_model = "openai/text-embedding-3-small"

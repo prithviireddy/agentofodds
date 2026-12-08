@@ -27,7 +27,7 @@ def setUpModule():
     if not TEST_URL:
         return
     with psycopg.connect(TEST_URL, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS paper_books, runs, alembic_version")
+        conn.execute("DROP TABLE IF EXISTS paper_books, runs, passages, query_vectors, source_snapshots, alembic_version")
     db.upgrade(TEST_URL)
 
 
