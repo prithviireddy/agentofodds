@@ -95,6 +95,17 @@ def review(llm, cards: dict, evidence: dict, tools: dict, allocation: dict, rati
         "allocation": {"weights": allocation["weights"], "cash_weight": allocation["cash_weight"]},
         "rationale": rationale,
     }
+    try:
+        return _decide(llm, payload, symbols, revision_used)
+    except AgentError as exc:
+        if exc.status != "invalid_review":
+            raise
+        # One retry; the retry carries the validation message as previous_error.
+        return _decide(llm, {**payload, "previous_error": str(exc)}, symbols, revision_used)
+
+
+def _decide(llm, payload: dict, symbols: list[str], revision_used: bool) -> dict:
+    """Ask the critic once and validate its reply. Raises AgentError("invalid_review") on a bad reply."""
     result = llm.generate_json(
         role="critic",
         system=CRITIC_SYSTEM,

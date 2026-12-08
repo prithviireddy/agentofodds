@@ -2,6 +2,12 @@
 
 Updated: 2026-12-08. This file records dated changes; [platform documentation](platform/README.md) owns current contracts. Add new entries at the top and preserve previous outcomes without presenting them as fresh verification.
 
+## 2026-12-09 — Phase 2 real data and search delivered
+
+- SEC 10-K filings, company facts and Yahoo prices for 10 companies are snapshotted in Postgres; about 1,640 filing passages are embedded and searched with pgvector.
+- Live Haiku runs exposed 7 robustness gaps, all fixed by Haiku agents (see the [FEAT-0003 closeout](feats/FEAT-0003-real-data-and-search.md)). The final live run completed with the Critic's approval and an opened paper book.
+- All tests OK. Done overnight under the owner's instruction to proceed on the lead's recommendations.
+
 ## 2026-12-08 — Phase 2 spec and Google login added
 
 - Wrote [FEAT-0003](feats/FEAT-0003-real-data-and-search.md) (Phase 2: SEC filings, Yahoo prices, snapshots, pgvector search), status proposed.

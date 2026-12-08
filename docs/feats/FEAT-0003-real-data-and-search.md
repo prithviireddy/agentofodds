@@ -1,6 +1,6 @@
 # FEAT-0003: Real data and search (Phase 2)
 
-Status: accepted (owner delegated decisions to the lead's recommendations on 2026-12-08: cutoff 2025-12-31, exclude splits inside the window, small authorised live costs, new libraries)
+Status: implemented (Phase 2 done; browser check by owner pending). Accepted (owner delegated decisions to the lead's recommendations on 2026-12-08: cutoff 2025-12-31, exclude splits inside the window, small authorised live costs, new libraries)
 
 Authorization/scope basis: the owner asked on 2026-12-08 to "write the phase 2 spec". Roadmap in the [ADR-0001 addendum](../adrs/ADR-0001-v2-three-agent-stack.md#roadmap-addendum-2026-12-08). Implementation needs owner approval of this spec. Per AGENTS.md, Haiku subagents write the code from a lead plan.
 
@@ -125,4 +125,35 @@ Excluded (later phases):
 
 ## Closeout evidence
 
-Pending.
+**Process.** The lead wrote the plan; Haiku subagents implemented the code: storage and search; SEC and Yahoo sources; integration and UI; plus seven follow-up fixes found in live runs. The lead verified every task by rerunning the tests. This is author review only; no Astra round was run, to save tokens overnight at the owner's request.
+
+**Live ingest (owner-delegated, 2026-12-09).**
+- All 10 companies: their latest 10-K filed by the cutoff, SEC company facts and Yahoo history were snapshotted.
+- About 1,640 passages and the 3 query vectors were embedded with `text-embedding-3-small`, using about 380k embedding tokens in total (well under 1 cent).
+- Fixes found live:
+  - JPM's 2025 10-K is on an older SEC submissions page, so the loader now reads up to 15 pages.
+  - The XOM ticker now maps to "ExxonMobil Holdings Corp", so the historical CIK 0000034088 is pinned.
+
+**Live Haiku runs (`anthropic/claude-haiku-5-5`, moderate profile).** Each failure found a robustness gap, and a Haiku agent fixed it:
+- The output cap was too small for Haiku's thinking: raised to 6000/4000/4000.
+- One company's invalid answer failed the whole run: research failures are now per company.
+- Zero-weight holdings were omitted from the rationale: only held stocks need reasons, with one retry.
+- The model could rate BUY against a HOLD card: the recommendation now comes from the research card.
+- The Critic rejected over wording: it now reserves REVISE/REJECT for material problems, and minor issues become notes.
+- Over-long text failed validation: cosmetic limits now trim instead of failing.
+- A malformed Critic/Analyst answer failed the run: one retry for each.
+
+**Final live run.** Run `run-f73efd8ba05e4c6fa80055edc6ec9ded` completed in about 106 s:
+- Eight companies were researched; JPM and XOM were excluded as `research_not_successful`.
+- The allocation held MSFT 19.2%, GOOGL 5.2%, AMZN 0.6%, WMT 7.2%, JNJ 33.6%, NEE 5.2% and LIN 9.0%, plus 20% cash. Annualised volatility was 10.36%.
+- The Critic gave APPROVE with 3 notes. After approval, the book opened at the 2 Jan 2026 closes: cash $20,000.00 and $79,999.99 in stocks.
+- An earlier run showed the Critic correctly catching a material error: a claim that JNJ had the lowest volatility, when the data says 19.6% vs LIN 19.2%.
+
+**Checks.** All test modules (v1 and v2) are OK, and `npm --prefix frontend run build` is OK. The committed default is `provider = "fixture"` and `data_source = "snapshot"`, so the demo shows real data with no AI cost.
+
+**Notes.**
+- Research quality: most stances are HOLD with low or medium confidence. That is reasonable for 10-K-only evidence; Phase 4 adds news, fundamentals and technicals.
+- The Critic report reads `notes` strictly, so runs saved before this change could fail to rebuild their report (dev database only).
+- The point-in-time limits in the spec still apply.
+
+**Pending.** The owner's browser check of `/v2/` and folding into the platform chapters.

@@ -1,6 +1,21 @@
 # Handoff — Agent of Odds
 
-## Current checkpoint: v2 Phase 0, 2026-12-08
+## Current checkpoint: v2 Phase 2 done, 2026-12-09
+
+- **Done overnight** (the owner delegated decisions to the lead's recommendations): Phase 2, real data and search. See the [FEAT-0003 closeout](feats/FEAT-0003-real-data-and-search.md).
+- **Run the demo:**
+  1. `podman-compose up -d`
+  2. `uv run --locked alembic upgrade head`
+  3. `uv run --locked python -m backend.app.v2`
+  4. Open http://127.0.0.1:8770/v2/.
+- **Settings:** `config/model_v2.toml` defaults to the fixture AI on real snapshot data, so there is no AI cost. Set `provider = "litellm"` for live Haiku; each run makes about 15 small calls and takes about 2 minutes.
+- **Live run:** the final live run ID is in the FEAT-0003 closeout. `GET /api/v2/runs/<id>` shows it.
+- **Next:**
+  1. Phase 3, Google OAuth login. Write the FEAT; the owner must create a Google Cloud OAuth client (Testing mode) and put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`.
+  2. Then Phases 4 to 7.
+- **Not done:** an Astra review of Phase 2 (skipped to save tokens), folding into the platform chapters, and the owner's browser check.
+
+## Earlier checkpoint: v2 Phase 0, 2026-12-08
 
 - **Stage:** the v1 demo is set aside at local tag `v1-demo` (`3278e51`). v2 follows [ADR-0001](adrs/ADR-0001-v2-three-agent-stack.md): three agents, native RAG, FastAPI, thin LangGraph, PostgreSQL + pgvector, LiteLLM/Anthropic adapters and Yahoo Finance. AGENTS.md now says this is a college project: keep it simple and block reviews only on real breakage.
 - **Last task:** V2-P0. Done: the tag, the Python 3.14 dependency check (throwaway project; repo lockfile unchanged), the LiteLLM model list, and two tiny test calls (`openai/text-embedding-3-small`, `anthropic/claude-haiku-5-5`). The plan passed independent review: Astra round 3, SHIP.

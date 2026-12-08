@@ -190,6 +190,23 @@ class AnalystTest(unittest.TestCase):
         self.assertIn("at most 5 risks", prompt)
         self.assertIn("at most 5 limitations", prompt)
 
+    def test_invalid_card_then_valid_card_succeeds_with_two_calls(self):
+        bad = card("MSFT")
+        bad["findings"][0]["citations"] = ["doc:MSFT:99"]
+        good = card("MSFT")
+        users = []
+
+        def responder(role, system, user):
+            users.append(json.loads(user))
+            return bad if len(users) == 1 else good
+
+        llm = FixtureLLM(responder)
+        result = analyst.run_analyst(llm, "MSFT", "Microsoft", evidence_for("MSFT"), tools_for("MSFT"))
+        self.assertEqual(result["stance"], "BUY")
+        self.assertEqual(llm.calls, ["analyst", "analyst"])
+        self.assertNotIn("previous_error", users[0])
+        self.assertIn("doc:MSFT:99", users[1]["previous_error"])
+
     def test_no_evidence_or_tools_gives_insufficient_card_without_model_call(self):
         llm = FixtureLLM(lambda role, system, user: self.fail("model must not be called"))
         result = analyst.run_analyst(llm, "MSFT", "Microsoft", [], [])
@@ -521,6 +538,38 @@ class CriticTest(unittest.TestCase):
     def test_unknown_field_is_rejected(self):
         with self.assertRaises(AgentError):
             self.review_with({"decision": "APPROVE", "target": None, "feedback": "", "notes": [], "score": 1})
+
+    def test_invalid_critic_reply_then_valid_reply_succeeds_with_two_calls(self):
+        bad = {"decision": "APPROVE", "target": None, "feedback": ""}  # notes missing
+        good = {"decision": "APPROVE", "target": None, "feedback": "", "notes": []}
+        users = []
+
+        def responder(role, system, user):
+            users.append(json.loads(user))
+            return bad if len(users) == 1 else good
+
+        llm = FixtureLLM(responder)
+        result = critic.review(llm, self.cards, self.evidence, self.tools, self.allocation, self.rationale, False)
+        self.assertEqual(result["decision"], "APPROVE")
+        self.assertEqual(result["source"], "model")
+        self.assertEqual(llm.calls, ["critic", "critic"])
+        self.assertNotIn("previous_error", users[0])
+        self.assertIn("missing or unexpected fields", users[1]["previous_error"])
+
+    def test_both_critic_replies_invalid_raises_invalid_review(self):
+        bad = {"decision": "APPROVE", "target": None, "feedback": ""}
+        llm = FixtureLLM(lambda role, system, user: bad)
+        with self.assertRaises(AgentError) as ctx:
+            critic.review(llm, self.cards, self.evidence, self.tools, self.allocation, self.rationale, False)
+        self.assertEqual(ctx.exception.status, "invalid_review")
+        self.assertEqual(llm.calls, ["critic", "critic"])
+
+    def test_constraint_reject_never_retries(self):
+        self.allocation["weights"]["MSFT"] = "0.9"
+        llm = FixtureLLM(lambda role, system, user: self.fail("model must not be called"))
+        result = critic.review(llm, self.cards, self.evidence, self.tools, self.allocation, self.rationale, False)
+        self.assertEqual(result["source"], "code")
+        self.assertEqual(llm.calls, [])
 
 
 class ReportTest(unittest.TestCase):

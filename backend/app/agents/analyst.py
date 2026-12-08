@@ -144,6 +144,17 @@ def run_analyst(llm, symbol: str, name: str, evidence: list[dict], tools: list[d
     }
     schema = copy.deepcopy(ANALYST_SCHEMA)
     schema["properties"]["company"] = {"type": "string", "const": symbol}
+    allowed_ids = [item["id"] for item in evidence] + [item["id"] for item in tools]
+    try:
+        return _ask_for_card(llm, symbol, payload, schema, allowed_ids)
+    except AgentError as exc:
+        if exc.status != "invalid_research":
+            raise
+        # One retry; the retry carries the validation message as previous_error.
+        return _ask_for_card(llm, symbol, {**payload, "previous_error": str(exc)}, schema, allowed_ids)
+
+
+def _ask_for_card(llm, symbol: str, payload: dict, schema: dict, allowed_ids) -> dict:
     result = llm.generate_json(
         role="analyst",
         system=SYSTEM_PROMPT,
@@ -151,5 +162,4 @@ def run_analyst(llm, symbol: str, name: str, evidence: list[dict], tools: list[d
         schema=schema,
         max_output_tokens=MAX_OUTPUT_TOKENS,
     )
-    allowed_ids = [item["id"] for item in evidence] + [item["id"] for item in tools]
     return validate_card(result.data, symbol, allowed_ids)
