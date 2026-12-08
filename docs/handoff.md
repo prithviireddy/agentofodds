@@ -1,6 +1,22 @@
 # Handoff — Agent of Odds
 
-## Current checkpoint: documentation relocation, 2026-10-26
+## Current checkpoint: v2 Phase 0, 2026-12-08
+
+- **Stage:** the v1 demo is set aside at local tag `v1-demo` (`3278e51`). v2 follows [ADR-0001](adrs/ADR-0001-v2-three-agent-stack.md): three agents, native RAG, FastAPI, thin LangGraph, PostgreSQL + pgvector, LiteLLM/Anthropic adapters and Yahoo Finance. AGENTS.md now says this is a college project: keep it simple and block reviews only on real breakage.
+- **Last task:** V2-P0. Done: the tag, the Python 3.14 dependency check (throwaway project; repo lockfile unchanged), the LiteLLM model list, and two tiny test calls (`openai/text-embedding-3-small`, `anthropic/claude-haiku-5-5`). The plan passed independent review: Astra round 3, SHIP.
+- **Containers:** Podman, not Docker (owner's choice). The rootless Podman pgvector check passed. Use port 55440, because 5432 and 55432 belong to another project's containers that must not be touched.
+- **Blocker:** none.
+- **Next:** write the V2-P1 walking-skeleton FEAT, then build it.
+- **Commands run:**
+  - `uv run --locked --offline python -m unittest <all backend.tests modules>`: 171 OK.
+  - Dependency check in the scratchpad: passed.
+  - LiteLLM `/v1/models`, `/v1/embeddings` and `/v1/chat/completions`: HTTP 200.
+- **Known failures:**
+  - `unittest discover -s backend/tests` fails (not a package).
+  - Historical `npm run check` formatting failure.
+- **Uncommitted:** AGENTS.md, `.env.example`, ADR-0001 and the docs index, ledger, tasks, changes and handoff. Nothing committed or pushed. `.env` holds the owner's LiteLLM credentials and is git-ignored.
+
+## Previous checkpoint: documentation relocation, 2026-10-26
 
 The user requested moving the remaining old root documents into `docs/`. Last completed task: DOCS-001. Handoff/tasks/changes now live here; architecture/requirements already belong to platform chapters, and their redundant root pointers are removed. README.md and AGENTS.md remain at the root. The original eight-file history snapshot is unchanged. Base commit: `069828f`; the worktree was clean when this follow-up began.
 

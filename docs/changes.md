@@ -1,6 +1,19 @@
 # Agent of Odds change log
 
-Updated: 2026-10-26. This file records dated changes; [platform documentation](platform/README.md) owns current contracts. Add new entries at the top and preserve previous outcomes without presenting them as fresh verification.
+Updated: 2026-12-08. This file records dated changes; [platform documentation](platform/README.md) owns current contracts. Add new entries at the top and preserve previous outcomes without presenting them as fresh verification.
+
+## 2026-12-08 — v2 direction and Phase 0
+
+- The owner set the v1 demo aside and chose to rebuild toward the Phase-1 deck: three agents with defined skills and tools, native RAG, FastAPI, thin LangGraph, PostgreSQL + pgvector, LiteLLM now / Anthropic later, and Yahoo Finance. Recorded in [ADR-0001](adrs/ADR-0001-v2-three-agent-stack.md).
+- AGENTS.md gains a college-project scope rule (don't overengineer) and a review bar: block only on crashes, broken app, data corruption, wrong financial numbers or leaked secrets.
+- The plan went through three independent review rounds by GPT-6 Astra; round 3 returned SHIP. See the [review ledger](reviews/LEDGER.md).
+- Phase 0 checks:
+  - local tag `v1-demo` at `3278e51`;
+  - Python 3.14 dependency check passed;
+  - LiteLLM model list plus one embedding call and one chat call succeeded (both owner-authorised).
+- Added `.env.example` placeholders for the LLM keys; the local `.env` is git-ignored.
+- The offline v1 suite ran 171 tests, all passing; the documented `discover` command fails because `backend/tests` has no `__init__.py`, so modules were run by name.
+- The owner chose Podman instead of Docker. A rootless Podman pgvector/PostgreSQL 17 check passed on port 55440. No application code changed, and nothing was committed or pushed.
 
 ## 2026-10-26 — DOCS-001 Git delivery
 

@@ -8,4 +8,4 @@ For a new decision, copy [TEMPLATE.md](TEMPLATE.md) to `ADR-NNNN-short-title.md`
 
 | ID | Decision | Status |
 | --- | --- | --- |
-| — | No post-consolidation architectural decision recorded | — |
+| [ADR-0001](ADR-0001-v2-three-agent-stack.md) | Three-agent design and v2 stack (FastAPI, LangGraph, PostgreSQL + pgvector, LiteLLM/Anthropic adapters, Yahoo Finance) | accepted |

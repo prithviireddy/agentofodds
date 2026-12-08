@@ -1,6 +1,6 @@
 # Delivery index — Agent of Odds
 
-Updated: 2026-10-26. Status: TODO / IN PROGRESS / BLOCKED / DONE / DEFERRED. DONE requires linked evidence at the stated scope. [FEAT specifications](feats/README.md) own new material delivery acceptance; this file indexes current work and historical milestones.
+Updated: 2026-12-08. Status: TODO / IN PROGRESS / BLOCKED / DONE / DEFERRED. DONE requires linked evidence at the stated scope. [FEAT specifications](feats/README.md) own new material delivery acceptance; this file indexes current work and historical milestones.
 
 ## Current work
 
@@ -8,9 +8,11 @@ Updated: 2026-10-26. Status: TODO / IN PROGRESS / BLOCKED / DONE / DEFERRED. DON
 | --- | --- | --- | --- |
 | DOCS-001 | Move remaining root records into docs/ and remove redundant pointers | DONE | [FEAT-0001 follow-up](feats/FEAT-0001-documentation-foundation.md#october-26-follow-up-finish-root-document-migration): seven tests in checkout/extraction, 193 links, preserved history and verified current/legacy ZIPs |
 | FEAT-0001 | Consolidate platform docs, contributor rules and portable demo documentation | DONE | [Specification and completed checks](feats/FEAT-0001-documentation-foundation.md): six packaging tests, checkout/extraction links, snapshot identities and verified ZIP |
-| OPS-001 | Presentation-machine rehearsal | TODO | Follow [local demo](runbooks/local-demo.md) and [walkthrough](../demo/walkthrough.md); record machine/setup, both profiles, approval/replay/recovery and actual presentation duration/limits |
+| V2-P0 | v2 Phase 0: tag v1, dependency check, LiteLLM access, stack ADR | DONE | [ADR-0001](adrs/ADR-0001-v2-three-agent-stack.md): tag `v1-demo`, Python 3.14 dependency check and two LiteLLM test calls passed; Podman pgvector check passed |
+| V2-P1 | v2 Phase 1: walking skeleton (one company, three simple agents, LangGraph, FastAPI, React) | TODO | FEAT to be written next |
+| OPS-001 | Presentation-machine rehearsal | DEFERRED | Follow [local demo](runbooks/local-demo.md) and [walkthrough](../demo/walkthrough.md); record machine/setup, both profiles, approval/replay/recovery and actual presentation duration/limits |
 
-The user authorized Git commit/push delivery of FEAT-0001 on October 26; its implementation status remains DONE. Commit `964c87c` was pushed to `origin/main` after the user unlocked the personal SSH key; the authentication blocker is resolved. The user subsequently authorized Git delivery of the completed DOCS-001 follow-up as well. No other implementation task is selected. Independent financial/model-quality evaluation requires a separately agreed dataset/inference scope. The historical formatter failure remains recorded, with no frontend repair included in this documentation task.
+The user authorized Git commit/push delivery of FEAT-0001 on October 26; its implementation status remains DONE. Commit `964c87c` was pushed to `origin/main` after the user unlocked the personal SSH key; the authentication blocker is resolved. The user subsequently authorized Git delivery of the completed DOCS-001 follow-up as well. On 2026-12-08 the owner set v1 aside (tag `v1-demo`) and selected the v2 rebuild in [ADR-0001](adrs/ADR-0001-v2-three-agent-stack.md); OPS-001 is deferred with v1. Independent financial/model-quality evaluation requires a separately agreed dataset/inference scope. The historical formatter failure remains recorded, with no frontend repair included in this documentation task.
 
 ## Completed foundation
 

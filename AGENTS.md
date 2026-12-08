@@ -2,6 +2,12 @@
 
 Agent of Odds combines evidence-backed company research, constrained mathematical allocation and paper simulation. Checked-in platform documentation is the source of truth for the agreed product and architecture. Code and recorded checks establish what is implemented and verified; report discrepancies instead of silently redefining either.
 
+## Project scope: college project, keep it simple
+
+- Agent of Odds is a college major project (CSE AI&ML, batch 91). It will not be used for real investing or by real users; it exists to demonstrate the proposed design.
+- Do not overengineer. Choose the simplest design that works and demonstrates the idea. Skip production-grade hardening (high availability, multi-tenant scale, exhaustive recovery paths, elaborate migration or audit machinery) unless the owner asks for it.
+- Keep the process rules below proportionate: short FEATs and ADRs, small tests that prove the feature works, no ceremony for its own sake.
+
 ## Naming
 
 - Use **Agent of Odds** in prose and UI. Preserve the existing `agentofodds` repository slug and `agent-of-odds` package name; use underscores only where required by code.
@@ -42,6 +48,7 @@ Keep this file limited to cross-task operating rules. Author durable rules once 
 - Check meaningful risks: time cutoffs, units, corporate actions, constraints, reconciliation, citations and API failures. Schema/citation acceptance does not prove factual accuracy; date filtering does not remove model pretraining leakage.
 - Do not weaken checks, hide failures, fabricate measurements or count unavailable verification as passing. Classify encountered issues and record their evidence, impact and disposition.
 - Review the final diff for correctness and scope. Independent review is useful when available or requested, but no particular model, subscription or paid review panel is mandatory. Never describe author review as independent review. Follow the runbook if reporting `SHIP` or `NO-SHIP`.
+- Review bar for this project: a finding is a **blocker** (`NO-SHIP`) only if it would break or crash the application, corrupt its data, produce wrong financial numbers, or leak secrets. Everything else (hardening, edge-case recovery, extra test coverage, process or documentation gaps) is a non-blocking note: record it and proceed to the next step without another review round.
 
 ## Closeout and commits
 
