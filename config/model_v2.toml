@@ -1,0 +1,3 @@
+# v2 LLM settings. provider: "fixture" (offline, default) or "litellm" (live calls via LITELLM_BASE_URL / LITELLM_API_KEY in .env)
+provider = "fixture"
+model = "anthropic/claude-haiku-5-5"

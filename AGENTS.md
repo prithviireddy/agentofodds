@@ -7,6 +7,10 @@ Agent of Odds combines evidence-backed company research, constrained mathematica
 - Agent of Odds is a college major project (CSE AI&ML, batch 91). It will not be used for real investing or by real users; it exists to demonstrate the proposed design.
 - Do not overengineer. Choose the simplest design that works and demonstrates the idea. Skip production-grade hardening (high availability, multi-tenant scale, exhaustive recovery paths, elaborate migration or audit machinery) unless the owner asks for it.
 - Keep the process rules below proportionate: short FEATs and ADRs, small tests that prove the feature works, no ceremony for its own sake.
+- Implementation workflow (owner rule, 2026-12-08): the lead agent (Opus) orchestrates and Haiku subagents implement.
+  - The lead writes the detailed plan (exact file assignments, interfaces, tests, commands), dispatches Haiku subagents, runs and reviews their tests and diffs, and decides the next step.
+  - All code changes are delegated to Haiku subagents, including shared contracts, integration glue and fixes found in review. The lead does not write application code itself.
+  - The lead still owns planning documents, verification, review and closeout records.
 
 ## Naming
 

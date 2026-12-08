@@ -1,0 +1,18 @@
+# Local PostgreSQL 17 + pgvector for Agent of Odds v2. Start with: podman-compose up -d
+# Reads AOO_DB_PASSWORD from .env. Bound to loopback only.
+services:
+  db:
+    image: docker.io/pgvector/pgvector:pg17
+    container_name: aoo-postgres
+    environment:
+      POSTGRES_USER: aoo
+      POSTGRES_DB: aoo
+      POSTGRES_PASSWORD: ${AOO_DB_PASSWORD:?Set AOO_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:55440:5432"
+    volumes:
+      - aoo-pgdata:/var/lib/postgresql/data
+      - ./backend/app/v2/db/init:/docker-entrypoint-initdb.d:ro
+
+volumes:
+  aoo-pgdata: {}

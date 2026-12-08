@@ -2,6 +2,12 @@
 
 Updated: 2026-12-08. This file records dated changes; [platform documentation](platform/README.md) owns current contracts. Add new entries at the top and preserve previous outcomes without presenting them as fresh verification.
 
+## 2026-12-08 — v2 Phase 1 walking skeleton
+
+- Implemented [FEAT-0002](feats/FEAT-0002-walking-skeleton.md): the provider-neutral LLM interface (fixture and LiteLLM adapters, Haiku 5.5 as the configured live model), the three agents, a Python eligibility check, the optimiser reused from v1, the LangGraph flow with its approval pause, a Postgres store with one book per run (Alembic), FastAPI on `127.0.0.1:8770` and the `/v2/` React page.
+- Code was written by Haiku subagents from a lead-written plan; the lead verified and reviewed. AGENTS.md now records that workflow (Opus orchestrates, Haiku implements).
+- Checks: 82 v2 tests OK, 171 v1 tests OK, frontend build OK, and a live server run (approve twice gives one book; wrong Host gives 403). No live LLM call was made in this phase.
+
 ## 2026-12-08 — v2 direction and Phase 0
 
 - The owner set the v1 demo aside and chose to rebuild toward the Phase-1 deck: three agents with defined skills and tools, native RAG, FastAPI, thin LangGraph, PostgreSQL + pgvector, LiteLLM now / Anthropic later, and Yahoo Finance. Recorded in [ADR-0001](adrs/ADR-0001-v2-three-agent-stack.md).

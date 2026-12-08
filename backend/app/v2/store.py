@@ -1,0 +1,117 @@
+"""Run and paper-book storage. PostgresStore is the application store; MemoryStore serves tests."""
+import copy
+import threading
+from datetime import datetime, timezone
+
+import psycopg
+from psycopg.errors import UniqueViolation
+from psycopg.types.json import Jsonb
+
+
+class BookConflict(Exception):
+    """A run already has a different paper book, or the proposal belongs to another run."""
+
+
+def _book(run_id: str, proposal_id: str, plan) -> dict:
+    return {"run_id": run_id, "proposal_id": proposal_id, "plan": plan}
+
+
+def _check_book(existing: dict | None, run_id: str, proposal_id: str) -> dict:
+    """Return the stored book when it matches the proposal; otherwise raise BookConflict."""
+    if existing is None or existing["proposal_id"] != proposal_id:
+        raise BookConflict(f"Run {run_id} already has a different paper book or the proposal is used elsewhere")
+    return existing
+
+
+class PostgresStore:
+    """Stores runs and paper books in Postgres. Each call opens a short connection."""
+
+    def __init__(self, url: str):
+        self.url = url
+
+    def create_run(self, run_id: str, profile: str) -> None:
+        with psycopg.connect(self.url) as conn:
+            conn.execute("INSERT INTO runs (run_id, profile, status) VALUES (%s, %s, %s)",
+                         (run_id, profile, "running"))
+
+    def set_status(self, run_id: str, status: str) -> None:
+        with psycopg.connect(self.url) as conn:
+            conn.execute("UPDATE runs SET status = %s, updated_at = now() WHERE run_id = %s", (status, run_id))
+
+    def get_run(self, run_id: str) -> dict | None:
+        with psycopg.connect(self.url) as conn:
+            row = conn.execute("SELECT run_id, profile, status, created_at, updated_at FROM runs WHERE run_id = %s",
+                               (run_id,)).fetchone()
+        if row is None:
+            return None
+        run_id, profile, status, created_at, updated_at = row
+        return {"run_id": run_id, "profile": profile, "status": status,
+                "created_at": created_at.isoformat(), "updated_at": updated_at.isoformat()}
+
+    def open_book(self, run_id: str, proposal_id: str, plan: dict) -> dict:
+        """Create the run's paper book once. Repeating the same proposal returns the stored book."""
+        with psycopg.connect(self.url) as conn:
+            row = self._select_book(conn, run_id, lock=True)
+            if row is not None:
+                return _check_book(_book(run_id, *row), run_id, proposal_id)
+            try:
+                with conn.transaction():  # savepoint: a failed insert leaves the outer transaction usable
+                    conn.execute("INSERT INTO paper_books (run_id, proposal_id, plan) VALUES (%s, %s, %s)",
+                                 (run_id, proposal_id, Jsonb(plan)))
+                return _book(run_id, proposal_id, plan)
+            except UniqueViolation:
+                # A concurrent request for this run won, or the proposal belongs to another run.
+                row = self._select_book(conn, run_id, lock=False)
+                return _check_book(None if row is None else _book(run_id, *row), run_id, proposal_id)
+
+    def get_book(self, run_id: str) -> dict | None:
+        with psycopg.connect(self.url) as conn:
+            row = self._select_book(conn, run_id, lock=False)
+        return None if row is None else _book(run_id, *row)
+
+    @staticmethod
+    def _select_book(conn, run_id: str, *, lock: bool):
+        suffix = " FOR UPDATE" if lock else ""
+        row = conn.execute("SELECT proposal_id, plan FROM paper_books WHERE run_id = %s" + suffix, (run_id,)).fetchone()
+        return None if row is None else (row[0], row[1])
+
+
+class MemoryStore:
+    """Dict-backed store with the same rules as PostgresStore. For tests without a database."""
+
+    def __init__(self):
+        self._runs: dict[str, dict] = {}
+        self._books: dict[str, dict] = {}
+        self._lock = threading.Lock()
+
+    def create_run(self, run_id: str, profile: str) -> None:
+        now = datetime.now(timezone.utc).isoformat()
+        with self._lock:
+            self._runs[run_id] = {"run_id": run_id, "profile": profile, "status": "running",
+                                  "created_at": now, "updated_at": now}
+
+    def set_status(self, run_id: str, status: str) -> None:
+        with self._lock:
+            self._runs[run_id]["status"] = status
+            self._runs[run_id]["updated_at"] = datetime.now(timezone.utc).isoformat()
+
+    def get_run(self, run_id: str) -> dict | None:
+        with self._lock:
+            run = self._runs.get(run_id)
+            return None if run is None else dict(run)
+
+    def open_book(self, run_id: str, proposal_id: str, plan: dict) -> dict:
+        with self._lock:
+            existing = self._books.get(run_id)
+            if existing is not None:
+                return copy.deepcopy(_check_book(existing, run_id, proposal_id))
+            if any(book["proposal_id"] == proposal_id for book in self._books.values()):
+                _check_book(None, run_id, proposal_id)
+            book = _book(run_id, proposal_id, copy.deepcopy(plan))
+            self._books[run_id] = book
+            return copy.deepcopy(book)
+
+    def get_book(self, run_id: str) -> dict | None:
+        with self._lock:
+            book = self._books.get(run_id)
+            return None if book is None else copy.deepcopy(book)

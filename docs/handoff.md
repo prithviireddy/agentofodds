@@ -6,7 +6,9 @@
 - **Last task:** V2-P0. Done: the tag, the Python 3.14 dependency check (throwaway project; repo lockfile unchanged), the LiteLLM model list, and two tiny test calls (`openai/text-embedding-3-small`, `anthropic/claude-haiku-5-5`). The plan passed independent review: Astra round 3, SHIP.
 - **Containers:** Podman, not Docker (owner's choice). The rootless Podman pgvector check passed. Use port 55440, because 5432 and 55432 belong to another project's containers that must not be touched.
 - **Blocker:** none.
-- **Next:** write the V2-P1 walking-skeleton FEAT, then build it.
+- **Phase 1 (V2-P1):** implemented, see [FEAT-0002](feats/FEAT-0002-walking-skeleton.md). To run it: `podman-compose up -d`, then `uv run --locked alembic upgrade head`, then `uv run --locked python -m backend.app.v2`, and open http://127.0.0.1:8770/v2/. Use `config/model_v2.toml` to switch between the fixture and LiteLLM providers.
+- **Workflow rule:** Opus orchestrates and Haiku subagents write all code (AGENTS.md).
+- **Next:** the owner's browser check, an optional live Haiku run, folding the behaviour into the platform chapters, then Phase 2 (SEC and Yahoo data plus RAG).
 - **Commands run:**
   - `uv run --locked --offline python -m unittest <all backend.tests modules>`: 171 OK.
   - Dependency check in the scratchpad: passed.

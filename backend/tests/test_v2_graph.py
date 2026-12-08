@@ -1,0 +1,125 @@
+"""Offline tests for the v2 run graph: InMemorySaver, MemoryStore and a scripted FixtureLLM."""
+import json
+import unittest
+
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import Command
+
+from backend.app.llm.fixture import FixtureLLM
+from backend.app.v2 import fixture_data
+from backend.app.v2.graph import build_graph, initial_state
+from backend.app.v2.store import MemoryStore
+
+
+def avoid_responder(role, system, user):
+    """Default behaviour, except JPM and JNJ get an AVOID stance from the analyst."""
+    result = fixture_data.default_responder(role, system, user)
+    payload = json.loads(user)
+    if role == "analyst" and payload["company"] in ("JPM", "JNJ"):
+        result = dict(result, stance="AVOID")
+    return result
+
+
+def scripted_critic(decisions):
+    """Serve the given critic decisions in order, then APPROVE. Analyst calls are counted per company."""
+    counts = {"analyst": {}}
+
+    def responder(role, system, user):
+        if role == "analyst":
+            company = json.loads(user)["company"]
+            counts["analyst"][company] = counts["analyst"].get(company, 0) + 1
+            return fixture_data.default_responder(role, system, user)
+        if role == "critic":
+            if decisions:
+                return decisions.pop(0)
+            return {"decision": "APPROVE", "target": None, "feedback": ""}
+        return fixture_data.default_responder(role, system, user)
+
+    return responder, counts
+
+
+class GraphTestCase(unittest.TestCase):
+    def make(self, responder=fixture_data.default_responder):
+        self.store = MemoryStore()
+        self.llm = FixtureLLM(responder)
+        self.graph = build_graph(self.llm, self.store, InMemorySaver())
+        self.run_id = "run-test-" + self.id().rsplit(".", 1)[-1]
+        self.store.create_run(self.run_id, "moderate")
+        return self.graph
+
+    def config(self):
+        return {"configurable": {"thread_id": self.run_id}}
+
+    def start(self, profile="moderate"):
+        self.graph.invoke(initial_state(self.run_id, profile), self.config())
+        return self.graph.get_state(self.config()).values
+
+    def approve(self, proposal_id):
+        self.graph.invoke(Command(resume={"approved": True, "proposal_id": proposal_id}), self.config())
+        return self.graph.get_state(self.config()).values
+
+
+class FullFlowTests(GraphTestCase):
+    def test_run_waits_for_approval_then_completes_with_book(self):
+        self.make()
+        state = self.start()
+        self.assertEqual(state["status"], "awaiting_approval")
+        self.assertTrue(state["proposal_id"])
+        self.assertIsNotNone(self.graph.get_state(self.config()).next)
+
+        state = self.approve(state["proposal_id"])
+        self.assertEqual(state["status"], "completed")
+
+        report = state["report"]
+        self.assertEqual({h["symbol"]: h["weight"] for h in report["allocation"]}, state["allocation"]["weights"])
+        balances = state["book"]["plan"]["balances"]
+        self.assertEqual(report["book"]["cash"], balances["cash"])
+        self.assertEqual(set(report["book"]["holdings"]), set(balances["holdings"]))
+        for symbol, holding in balances["holdings"].items():
+            self.assertEqual(report["book"]["holdings"][symbol]["quantity"], holding["quantity"])
+            self.assertEqual(report["book"]["holdings"][symbol]["cost"], holding["cost"])
+        self.assertEqual(self.store.get_book(self.run_id)["proposal_id"], state["proposal_id"])
+
+    def test_state_is_json_plain(self):
+        self.make()
+        state = self.approve(self.start()["proposal_id"])
+        json.dumps(state, sort_keys=True)  # raises if any value is not JSON-plain
+
+    def test_wrong_proposal_is_not_approved_and_no_book(self):
+        self.make()
+        self.start()
+        state = self.approve("not-the-proposal")
+        self.assertEqual(state["status"], "not_approved")
+        self.assertIsNone(self.store.get_book(self.run_id))
+
+
+class CriticRevisionTests(GraphTestCase):
+    def test_revise_research_once_then_approve(self):
+        revise = {"decision": "REVISE", "target": "research:MSFT", "feedback": "Check the MSFT finding."}
+        responder, counts = scripted_critic([revise])
+        self.make(responder)
+        state = self.start()
+        self.assertEqual(state["status"], "awaiting_approval")
+        self.assertEqual(counts["analyst"]["MSFT"], 2)
+        self.assertEqual(self.approve(state["proposal_id"])["status"], "completed")
+
+    def test_revise_twice_is_rejected(self):
+        revise = {"decision": "REVISE", "target": "research:MSFT", "feedback": "Again."}
+        responder, _ = scripted_critic([revise, revise])
+        self.make(responder)
+        state = self.start()
+        self.assertEqual(state["status"], "rejected")
+        self.assertIsNone(self.store.get_book(self.run_id))
+
+
+class FailureTests(GraphTestCase):
+    def test_two_avoid_stances_under_moderate_profile_fail_policy(self):
+        self.make(avoid_responder)
+        state = self.start("moderate")
+        self.assertEqual(state["status"], "failed")
+        self.assertEqual(state["error"]["status"], "policy_infeasible")
+        self.assertIsNone(self.store.get_book(self.run_id))
+
+
+if __name__ == "__main__":
+    unittest.main()
