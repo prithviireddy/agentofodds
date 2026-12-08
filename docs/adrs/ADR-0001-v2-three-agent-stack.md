@@ -81,6 +81,41 @@ The round-3 review notes are carried into the phase FEATs:
 - Containers: Docker Desktop is not set up in WSL, so the owner chose Podman. Podman 5.7.0 (rootless) and podman-compose are installed. A throwaway `docker.io/pgvector/pgvector:pg17` container ran PostgreSQL 17.12 with pgvector 1.0.0, a vector distance query worked, and host psycopg plus pgvector found the nearest neighbour through the published port. The container was then removed.
 - Ports: 5432 and 55432 belong to another project's containers on this machine, so Agent of Odds uses 127.0.0.1:55440.
 
+## Roadmap addendum (2026-12-08)
+
+The owner's decisions after Phase 1 refine the scope above.
+
+**Companies.** Ten, one per major sector:
+
+| Ticker | Company | Sector |
+| --- | --- | --- |
+| MSFT | Microsoft | Technology |
+| GOOGL | Alphabet | Communication services |
+| AMZN | Amazon | Consumer discretionary |
+| WMT | Walmart | Consumer staples |
+| JPM | JPMorgan Chase | Financials |
+| JNJ | Johnson & Johnson | Healthcare |
+| XOM | Exxon Mobil | Energy |
+| CAT | Caterpillar | Industrials |
+| NEE | NextEra Energy | Utilities |
+| LIN | Linde | Materials |
+
+Stock splits (WMT in February 2024, GOOGL and AMZN in 2022) must be avoided by the choice of price window, or handled explicitly as the Yahoo note above requires.
+
+**Phases.**
+1. Phase 2: real data and search (RAG).
+2. Phase 3: research skills, the full Critic and the on-screen report. This merges the earlier research and Critic/report phases.
+3. Phase 4: portfolio and risk.
+4. Phase 5: final UI pass.
+5. Phase 6: monitoring with charts.
+
+**Other decisions.**
+- **UI polish after every phase.** Each phase ends with a small UI pass so the demo always looks presentable.
+- **Login deferred.** It is not required for now; the app stays local and single-user.
+- **Report on screen only.** No PDF export.
+- **Monitoring includes charts.** Value over time and comparison with an equal-weight baseline. A React charting library is added in Phase 6; candidate Recharts, with React 19 compatibility to be checked when it is added.
+- Admin console, speech and live trading stay deferred.
+
 ## Documentation impact
 
 On delivery, update platform chapters 02, 03, 04 and 07, and the [deferred list](../deferred/README.md), which still lists LangGraph, FastAPI, PostgreSQL and embeddings as deferred. Phase FEATs link back here.

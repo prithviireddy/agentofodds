@@ -8,7 +8,9 @@
 - **Blocker:** none.
 - **Phase 1 (V2-P1):** implemented, see [FEAT-0002](feats/FEAT-0002-walking-skeleton.md). To run it: `podman-compose up -d`, then `uv run --locked alembic upgrade head`, then `uv run --locked python -m backend.app.v2`, and open http://127.0.0.1:8770/v2/. Use `config/model_v2.toml` to switch between the fixture and LiteLLM providers.
 - **Workflow rule:** Opus orchestrates and Haiku subagents write all code (AGENTS.md).
-- **Next:** the owner's browser check, an optional live Haiku run, folding the behaviour into the platform chapters, then Phase 2 (SEC and Yahoo data plus RAG).
+- **Live Haiku run:** works technically. Haiku refuses to recommend on the synthetic fixture evidence, so a full live run needs Phase 2 data. The provider is back on `fixture`.
+- **Roadmap (owner, 2026-12-08):** see the [ADR-0001 addendum](adrs/ADR-0001-v2-three-agent-stack.md#roadmap-addendum-2026-12-08) and [tasks](tasks.md): 10 companies across sectors, Phases 2 to 6, UI polish after every phase, no login, report on screen only, monitoring with charts.
+- **Next:** the owner asked to discuss before coding. Write the Phase 2 FEAT when the owner says go. Still pending: the owner's browser check of `/v2/`, and folding FEAT-0002 into the platform chapters.
 - **Commands run:**
   - `uv run --locked --offline python -m unittest <all backend.tests modules>`: 171 OK.
   - Dependency check in the scratchpad: passed.

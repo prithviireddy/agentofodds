@@ -2,6 +2,10 @@
 
 Updated: 2026-12-08. This file records dated changes; [platform documentation](platform/README.md) owns current contracts. Add new entries at the top and preserve previous outcomes without presenting them as fresh verification.
 
+## 2026-12-08 — v2 roadmap decisions
+
+- Recorded the owner's roadmap in an [ADR-0001 addendum](adrs/ADR-0001-v2-three-agent-stack.md#roadmap-addendum-2026-12-08): 10 sector-diversified companies; research and Critic/report merged into Phase 3; UI polish after every phase; login deferred; report on screen only; monitoring with charts (a charting library is added in Phase 6). Task rows V2-P2 to V2-P6 added. Documentation only.
+
 ## 2026-12-08 — v2 Phase 1 walking skeleton
 
 - Implemented [FEAT-0002](feats/FEAT-0002-walking-skeleton.md): the provider-neutral LLM interface (fixture and LiteLLM adapters, Haiku 5.5 as the configured live model), the three agents, a Python eligibility check, the optimiser reused from v1, the LangGraph flow with its approval pause, a Postgres store with one book per run (Alembic), FastAPI on `127.0.0.1:8770` and the `/v2/` React page.
