@@ -1,0 +1,117 @@
+# FEAT-0004: Google login (Phase 3)
+
+Status: accepted (owner approved 2026-12-09)
+
+Authorization/scope basis: the owner added Google OAuth login as Phase 3 on 2026-12-08 and asked for this spec on 2026-12-09. Roadmap in the [ADR-0001 addendum](../adrs/ADR-0001-v2-three-agent-stack.md#roadmap-addendum-2026-12-08). Implementation needs owner approval. Per AGENTS.md, Haiku subagents write the code from a lead plan.
+
+Owning platform chapters: [03 Data and persistence](../platform/03-data-and-persistence.md), [06 Interface](../platform/06-interface.md), [07 Security and budget](../platform/07-security-and-budget.md)
+
+Related ADR: [ADR-0001](../adrs/ADR-0001-v2-three-agent-stack.md). This changes the trust boundary from a single local operator to several signed-in users.
+
+## Problem and intended outcome
+
+Today anyone who can reach `127.0.0.1:8770` sees every run, and runs have no owner. The deck promises login. After Phase 3:
+
+1. Opening the app shows a sign-in screen with a **"Sign in with Google"** button.
+2. After choosing a Google account, the user is back in the app with their name and a **Sign out** button in the header.
+3. Each user sees and approves **only their own** runs and paper portfolios. Another user's run behaves as if it doesn't exist.
+
+Only Google accounts the owner lists as **test users** can sign in. The Google consent screen stays in Testing mode, and the app can optionally enforce its own email allowlist too.
+
+## Scope and exclusions
+
+In scope:
+- **Sign-in flow.** Google OAuth 2.0 / OpenID Connect with the authorization-code flow and PKCE, using the Authlib Starlette client. Scopes are `openid email profile`. The identity token is checked (issuer, audience, expiry, nonce) and `email_verified` must be true.
+- **Optional allowlist.** If `AOO_ALLOWED_EMAILS` (comma-separated) is set, only those emails may sign in; others get "not allowed".
+- **Session.** Starlette `SessionMiddleware`, a signed cookie (itsdangerous) holding only the user ID, not tokens.
+  - Cookie name `aoo_session`, HttpOnly, SameSite=Lax, valid for 7 days.
+  - Secret `AOO_SESSION_SECRET`, generated locally into `.env`.
+  - `https_only` is off, because the app is served over plain http on localhost.
+- **Users table.** Migration `0003`: `users(user_id text primary key, google_sub text unique not null, email text not null, name text, created_at, last_login_at)`, plus a nullable `runs.user_id` foreign key. No Google access or refresh tokens are stored.
+- **Ownership.**
+  - Creating a run records its owner.
+  - `GET /api/v2/runs/{id}` and `POST /approve` return **404 `run_not_found`** when the signed-in user is not the owner, the same response as a missing run, so other users' runs are not revealed.
+  - Runs created before Phase 3 have no owner and are visible to nobody.
+- **New endpoints.**
+
+| Endpoint | Behaviour |
+| --- | --- |
+| `GET /auth/login` | Redirects to Google |
+| `GET /auth/callback` | Completes login, then redirects to `/v2/` |
+| `POST /auth/logout` | Clears the session |
+| `GET /api/v2/me` | Returns `{user_id, email, name}`, or 401 `not_signed_in` |
+
+- **Protected endpoints.** All `/api/v2/runs*` endpoints require sign-in (401 `not_signed_in`). `/api/v2/health`, `/auth/*` and the static page stay public.
+- **One address.** The app's canonical address becomes **`http://localhost:8770`** (`AOO_PUBLIC_URL`), because Google redirect URIs and cookies need one stable host.
+  - The Host check accepts `localhost:8770` only.
+  - The server still binds to 127.0.0.1.
+  - POST requests must carry an `Origin` equal to the public URL. Together with SameSite=Lax, this is the CSRF protection.
+- **UI pass.**
+  - Sign-in screen in the existing visual style.
+  - Header with the user's name and Sign out.
+  - A 401 response returns to the sign-in screen.
+  - A remembered run ID that now gives 404 is forgotten.
+  - Friendly messages for "not allowed" and "sign-in failed".
+- **Dependencies.** Add `authlib` and `itsdangerous`, and move `httpx` from dev to a main dependency, because Authlib's Starlette client uses it.
+- **Secrets.** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `AOO_SESSION_SECRET` go only in `.env`; `.env.example` gets placeholders.
+
+Excluded:
+- roles and an admin console;
+- other sign-in providers or passwords;
+- sharing runs between users;
+- publishing the consent screen beyond Testing mode;
+- HTTPS or any deployment beyond localhost;
+- migrating old runs to an owner.
+
+## Contracts and compatibility
+
+- **Errors.**
+  - `/auth/callback` with a bad or missing `state` returns 400 `login_failed`.
+  - An unverified or non-allowlisted email returns a redirect to `/v2/?login_error=not_allowed`.
+  - A Google error returns a redirect with `login_error=failed`.
+  - A tampered or expired cookie is treated as signed out.
+- **No dev bypass.** Production code has no "fake login" switch. Tests replace Authlib's token exchange with a stub at the boundary.
+- **Missing config.** With `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET` unset, the server still starts, `/auth/login` returns 503 `login_not_configured`, and the UI explains what to set.
+- **Data.** Migration 0003 is additive. Earlier runs keep working in the database but have no owner. The LangGraph checkpoints are unchanged, and the run ID stays the thread ID.
+- **Review.** This is security-sensitive, so the AGENTS.md bar applies strictly: an access-control or session flaw counts as data leakage and blocks. One independent Astra review round of the implementation is planned before commit.
+
+## Owner setup (one time, in Google Cloud Console)
+
+1. Create a project, e.g. "Agent of Odds".
+2. **OAuth consent screen:** user type *External*, status *Testing*, an app name, your support email, scopes `openid`, `email`, `profile`, and **test users**: your team's and your guide's Google accounts.
+3. **Credentials → Create OAuth client ID → Web application:**
+   - Authorized JavaScript origin: `http://localhost:8770`
+   - Authorized redirect URI: `http://localhost:8770/auth/callback`
+4. Put the client ID and secret in `.env` as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The lead generates `AOO_SESSION_SECRET` locally.
+5. Optionally, set `AOO_ALLOWED_EMAILS` in `.env`.
+
+These steps are not yet checked against Google's current console. Whether Google accepts `http://localhost` for a web client is verified during step 3.
+
+## Acceptance criteria
+
+All offline unless marked live; Google's token exchange is stubbed in tests.
+- Login callback with a stubbed verified identity creates the user, sets the session and redirects to `/v2/`; `/api/v2/me` returns the user.
+- `email_verified` false, or an email outside `AOO_ALLOWED_EMAILS`, gives no session and the `not_allowed` redirect.
+- A wrong `state` gives 400 `login_failed`; a tampered cookie gives 401 on `/me`.
+- `/api/v2/runs*` without a session gives 401.
+- **Cross-user check:** user A creates and approves a run; user B gets 404 on both view and approve, and A's book is unchanged.
+- Logout clears the session (then `/me` gives 401).
+- A POST without a matching `Origin` gives 403; Host `127.0.0.1:8770` gives 403; Host `localhost:8770` is accepted.
+- Missing Google config: the server starts and `/auth/login` gives 503 `login_not_configured`.
+- Migration 0003 upgrades cleanly twice; runs from before Phase 3 are invisible to every user.
+- All existing tests still pass, adjusted for sign-in. Frontend build and prettier pass.
+- **Live (owner):** sign in with a real test-user account in the browser, create a run, sign out, and confirm a second test account cannot see it.
+
+## Verification route
+
+1. Unit tests for the session and allowlist helpers.
+2. API tests with TestClient and the stubbed OAuth client, including the cross-user check.
+3. Database tests for migration 0003 on `aoo_test`.
+4. Full test suite, because the dependencies change.
+5. Frontend build.
+6. One independent Astra review round of the diff.
+7. The owner's live browser sign-in.
+
+## Closeout evidence
+
+Pending.
