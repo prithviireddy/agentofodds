@@ -119,6 +119,40 @@ ul {
 .mode-label {
   color: var(--muted-dark, #cccccc);
 }
+.header-side {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.header-user {
+  font-weight: 600;
+}
+.header-button {
+  padding: 4px 14px;
+  font-size: 14px;
+  background: transparent;
+  color: var(--canvas);
+  border: 1px solid var(--control-line);
+}
+.header-button:hover:not(:disabled) {
+  border-color: var(--canvas);
+}
+.signin-card {
+  max-width: 420px;
+  margin: var(--space-xxl) auto 0;
+  padding: var(--space-xl);
+  text-align: center;
+}
+.signin-card h1 {
+  font-size: 32px;
+}
+.signin-card .notice {
+  text-align: left;
+}
+.signin-card button.primary {
+  width: auto;
+  min-width: 240px;
+}
 main {
   max-width: 1120px;
   margin: 0 auto;

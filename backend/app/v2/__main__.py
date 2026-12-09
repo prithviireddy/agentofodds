@@ -7,10 +7,11 @@ from langgraph.checkpoint.postgres import PostgresSaver
 from psycopg_pool import ConnectionPool
 
 from backend.app.v2 import db, settings
-from backend.app.v2.settings import make_llm
 from backend.app.v2.api import DEFAULT_PORT, create_app
+from backend.app.v2.auth import auth_settings_from_env, make_oauth_client
 from backend.app.v2.graph import build_graph
 from backend.app.v2.service import RunService
+from backend.app.v2.settings import make_llm
 from backend.app.v2.store import PostgresStore
 
 
@@ -20,11 +21,16 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     settings.load_env()
+    try:
+        auth = auth_settings_from_env(args.port)
+    except ValueError:
+        print("AOO_SESSION_SECRET is not set. Add it to .env (see .env.example).", file=sys.stderr)
+        return 2
     url = settings.database_url()
     if url is None:
         print("AOO_DATABASE_URL is not set. Add it to .env (see .env.example).", file=sys.stderr)
         return 2
-    if db.current_revision(url) != "0002":
+    if db.current_revision(url) != "0003":
         print("The v2 database is not migrated. Run: uv run --locked alembic upgrade head", file=sys.stderr)
         return 2
 
@@ -35,7 +41,10 @@ def main(argv=None) -> int:
         store = PostgresStore(url)
         data = settings.data_module()
         graph = build_graph(make_llm(), store, checkpointer, data)
-        app = create_app(RunService(graph, store, data), port=args.port)
+        app = create_app(RunService(graph, store, data), auth, make_oauth_client(auth))
+        print(f"Open {auth.public_url}/v2/", flush=True)
+        if not auth.login_configured:
+            print("Warning: GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET is not set, so sign-in is disabled.")
         uvicorn.run(app, host="127.0.0.1", port=args.port)
     finally:
         pool.close()

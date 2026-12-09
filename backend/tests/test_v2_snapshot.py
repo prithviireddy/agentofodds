@@ -90,7 +90,7 @@ def setUpModule():
     if not URL:
         raise unittest.SkipTest("AOO_TEST_DATABASE_URL is not set")
     with psycopg.connect(URL, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS paper_books, runs, passages, query_vectors, source_snapshots, alembic_version")
+        conn.execute("DROP TABLE IF EXISTS paper_books, runs, users, passages, query_vectors, source_snapshots, alembic_version")
     db.upgrade(URL)
     seed()
     snapshot_data.configure(URL, KEY)
@@ -182,7 +182,7 @@ class SnapshotRunTests(unittest.TestCase):
         store = MemoryStore()
         graph = build_graph(FixtureLLM(fixture_data.default_responder), store, InMemorySaver(), snapshot_data)
         service = RunService(graph, store, snapshot_data)
-        view = service.start("moderate")
+        view = service.start("moderate", user_id="user-a")
         self.assertEqual(view["status"], "awaiting_approval")
         self.assertTrue(view["data_label"].startswith("SEC 10-K filings"))
 
@@ -198,7 +198,7 @@ class SnapshotRunTests(unittest.TestCase):
             self.assertIn(cid, view["sources"])
         self.assertTrue(view["sources"][next(c for c in citations if c.startswith("sec:"))]["text"])
 
-        approved = service.approve(view["run_id"], view["proposal_id"])
+        approved = service.approve(view["run_id"], view["proposal_id"], user_id="user-a")
         self.assertEqual(approved["status"], "completed")
         self.assertIsNotNone(approved["book"])
 

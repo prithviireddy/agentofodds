@@ -28,7 +28,13 @@ const usd = new Intl.NumberFormat("en-US", {
   currency: "USD",
 });
 
-/** Calls the v2 API. Non-2xx responses throw with the server's error message. */
+const LOGIN_ERRORS = {
+  not_allowed: "This Google account is not allowed to use Agent of Odds.",
+  failed: "Sign-in did not complete. Please try again.",
+};
+const SESSION_ENDED = "Your session has ended. Sign in again.";
+
+/** Calls the v2 API. Non-2xx responses throw an Error with the server's message and the HTTP `status`. */
 async function api(path, body) {
   const response = await fetch(
     path,
@@ -47,9 +53,11 @@ async function api(path, body) {
     value = null;
   }
   if (!response.ok) {
-    throw new Error(
+    const failure = new Error(
       value?.error?.message || `Request failed (HTTP ${response.status})`,
     );
+    failure.status = response.status;
+    throw failure;
   }
   return value;
 }
@@ -425,19 +433,104 @@ function Book({ book }) {
   );
 }
 
+/** Signed-out state: product name, one sentence and the Google sign-in button (or a note when sign-in is not configured). */
+function SignIn({ loginConfigured, notice }) {
+  return (
+    <section className="panel signin-card" aria-labelledby="signin-title">
+      <h1 id="signin-title">Agent of Odds</h1>
+      <p className="muted">
+        Sign in to run research and keep your own paper portfolios.
+      </p>
+      {notice ? (
+        <div className="notice" role="alert">
+          {notice}
+        </div>
+      ) : null}
+      {loginConfigured === false ? (
+        <p className="muted">
+          Sign-in is not configured. Set GOOGLE_CLIENT_ID and
+          GOOGLE_CLIENT_SECRET in .env and restart the server.
+        </p>
+      ) : (
+        <button
+          type="button"
+          className="primary"
+          onClick={() => {
+            window.location.href = "/auth/login";
+          }}
+        >
+          Sign in with Google
+        </button>
+      )}
+    </section>
+  );
+}
+
 function App() {
+  const [auth, setAuth] = useState("loading");
+  const [user, setUser] = useState(null);
+  const [loginConfigured, setLoginConfigured] = useState(null);
+  const [signedOutNotice, setSignedOutNotice] = useState("");
   const [profile, setProfile] = useState("moderate");
   const [run, setRun] = useState(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
 
+  /** Drops the signed-in state and everything shown for it. */
+  const endSession = (notice = "") => {
+    localStorage.removeItem(STORAGE_KEY);
+    setUser(null);
+    setRun(null);
+    setStatus("");
+    setError("");
+    setBusy(false);
+    setSignedOutNotice(notice);
+    setAuth("signed-out");
+  };
+
   useEffect(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (!saved) return;
-    api(`/api/v2/runs/${encodeURIComponent(saved)}`)
-      .then(setRun)
-      .catch(() => localStorage.removeItem(STORAGE_KEY));
+    const params = new URLSearchParams(window.location.search);
+    const loginCode = params.get("login_error");
+    if (loginCode !== null) {
+      params.delete("login_error");
+      const query = params.toString();
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`,
+      );
+      setSignedOutNotice(LOGIN_ERRORS[loginCode] ?? "");
+    }
+
+    const loadSession = async () => {
+      const health = await api("/api/v2/health");
+      setLoginConfigured(Boolean(health.login_configured));
+      let me = null;
+      try {
+        me = await api("/api/v2/me");
+      } catch (failure) {
+        if (failure.status !== 401) throw failure;
+      }
+      if (me === null) {
+        setAuth("signed-out");
+        return;
+      }
+      setUser(me);
+      setAuth("signed-in");
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (!saved) return;
+      api(`/api/v2/runs/${encodeURIComponent(saved)}`)
+        .then(setRun)
+        .catch((failure) => {
+          if (failure.status === 401) endSession(SESSION_ENDED);
+          else localStorage.removeItem(STORAGE_KEY);
+        });
+    };
+    loadSession().catch((failure) => {
+      setSignedOutNotice(failure.message);
+      setAuth("signed-out");
+    });
   }, []);
 
   /** Runs a request, keeping the busy flag and messages consistent. */
@@ -451,10 +544,23 @@ function App() {
       localStorage.setItem(STORAGE_KEY, view.run_id);
       setStatus(STATUS_LABELS[view.status] ?? "");
     } catch (failure) {
+      if (failure.status === 401) {
+        endSession(SESSION_ENDED);
+        return;
+      }
       setError(failure.message);
       setStatus("");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const signOut = async () => {
+    try {
+      await api("/auth/logout", {});
+      endSession();
+    } catch (failure) {
+      setError(failure.message);
     }
   };
 
@@ -485,87 +591,114 @@ function App() {
       <header className="global-header">
         <div className="header-inner">
           <span className="brand">Agent of Odds</span>
-          <span className="mode-label">Synthetic paper portfolio</span>
+          <div className="header-side">
+            <span className="mode-label">Synthetic paper portfolio</span>
+            {auth === "signed-in" && user ? (
+              <>
+                <span className="header-user">{user.name || user.email}</span>
+                <button
+                  type="button"
+                  className="header-button"
+                  onClick={signOut}
+                >
+                  Sign out
+                </button>
+              </>
+            ) : null}
+          </div>
         </div>
       </header>
       <main id="main-content" tabIndex={-1}>
-        <section className="intro">
-          <h1>Research and paper portfolio</h1>
-          <p className="sub">
-            Cited company research, a constrained minimum-variance allocation
-            and an approved synthetic paper book. No real orders are placed.
+        {auth === "loading" ? (
+          <p className="status" role="status">
+            Checking sign-in…
           </p>
-        </section>
-        <div className="layout">
-          <ProfileForm
-            profile={profile}
-            onProfile={setProfile}
-            onRun={startRun}
-            busy={busy}
-          />
-          <div className="results">
-            <p className="status" role="status" aria-live="polite">
-              {status}
-            </p>
-            {error ? (
-              <div className="notice" role="alert">
-                {error}
-              </div>
-            ) : null}
-            {run ? (
-              <>
-                <p className="muted">
-                  Run {run.run_id} · profile {run.profile} ·{" "}
-                  {STATUS_LABELS[run.status] ?? readable(run.status)}
+        ) : null}
+        {auth === "signed-out" ? (
+          <SignIn loginConfigured={loginConfigured} notice={signedOutNotice} />
+        ) : null}
+        {auth === "signed-in" ? (
+          <>
+            <section className="intro">
+              <h1>Research and paper portfolio</h1>
+              <p className="sub">
+                Cited company research, a constrained minimum-variance
+                allocation and an approved synthetic paper book. No real orders
+                are placed.
+              </p>
+            </section>
+            <div className="layout">
+              <ProfileForm
+                profile={profile}
+                onProfile={setProfile}
+                onRun={startRun}
+                busy={busy}
+              />
+              <div className="results">
+                <p className="status" role="status" aria-live="polite">
+                  {status}
                 </p>
-                {run.data_label ? (
-                  <p className="data-label">Data: {run.data_label}</p>
-                ) : null}
-                {runError ? (
+                {error ? (
                   <div className="notice" role="alert">
-                    {runError.message || readable(runError.status)}
+                    {error}
                   </div>
                 ) : null}
-                <section aria-labelledby="research-title">
-                  <h2 id="research-title">Research</h2>
-                  <ResearchCards cards={run.cards} sources={run.sources} />
-                </section>
-                <Eligibility eligibility={run.eligibility} />
-                <Allocation
-                  allocation={run.allocation}
-                  rationale={run.rationale}
-                />
-                <Rationale rationale={run.rationale} critic={run.critic} />
-                {canApprove ? (
-                  <section
-                    className="panel approval"
-                    aria-labelledby="approve-title"
-                  >
-                    <h2 id="approve-title">Approval</h2>
-                    <p>
-                      Approving records this synthetic allocation in the paper
-                      book. Nothing is sent to a broker.
+                {run ? (
+                  <>
+                    <p className="muted">
+                      Run {run.run_id} · profile {run.profile} ·{" "}
+                      {STATUS_LABELS[run.status] ?? readable(run.status)}
                     </p>
-                    <button
-                      type="button"
-                      className="primary"
-                      onClick={approve}
-                      disabled={busy}
-                    >
-                      Approve paper portfolio
-                    </button>
-                  </section>
-                ) : null}
-                <Book book={run.report?.book ?? null} />
-              </>
-            ) : (
-              <p className="muted">
-                Choose a profile and run research to see cited findings and a
-                proposed allocation.
-              </p>
-            )}
-          </div>
-        </div>
+                    {run.data_label ? (
+                      <p className="data-label">Data: {run.data_label}</p>
+                    ) : null}
+                    {runError ? (
+                      <div className="notice" role="alert">
+                        {runError.message || readable(runError.status)}
+                      </div>
+                    ) : null}
+                    <section aria-labelledby="research-title">
+                      <h2 id="research-title">Research</h2>
+                      <ResearchCards cards={run.cards} sources={run.sources} />
+                    </section>
+                    <Eligibility eligibility={run.eligibility} />
+                    <Allocation
+                      allocation={run.allocation}
+                      rationale={run.rationale}
+                    />
+                    <Rationale rationale={run.rationale} critic={run.critic} />
+                    {canApprove ? (
+                      <section
+                        className="panel approval"
+                        aria-labelledby="approve-title"
+                      >
+                        <h2 id="approve-title">Approval</h2>
+                        <p>
+                          Approving records this synthetic allocation in the
+                          paper book. Nothing is sent to a broker.
+                        </p>
+                        <button
+                          type="button"
+                          className="primary"
+                          onClick={approve}
+                          disabled={busy}
+                        >
+                          Approve paper portfolio
+                        </button>
+                      </section>
+                    ) : null}
+                    <Book book={run.report?.book ?? null} />
+                  </>
+                ) : (
+                  <p className="muted">
+                    Choose a profile and run research to see cited findings and
+                    a proposed allocation.
+                  </p>
+                )}
+              </div>
+            </div>
+          </>
+        ) : null}
       </main>
     </>
   );

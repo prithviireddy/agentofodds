@@ -1,6 +1,7 @@
 """Run and paper-book storage. PostgresStore is the application store; MemoryStore serves tests."""
 import copy
 import threading
+import uuid
 from datetime import datetime, timezone
 
 import psycopg
@@ -29,10 +30,25 @@ class PostgresStore:
     def __init__(self, url: str):
         self.url = url
 
-    def create_run(self, run_id: str, profile: str) -> None:
+    def upsert_user(self, google_sub: str, email: str, name: str | None) -> str:
+        """Create the user for this Google subject, or refresh the stored profile. Returns the user_id."""
         with psycopg.connect(self.url) as conn:
-            conn.execute("INSERT INTO runs (run_id, profile, status) VALUES (%s, %s, %s)",
-                         (run_id, profile, "running"))
+            row = conn.execute(
+                "INSERT INTO users (user_id, google_sub, email, name) VALUES (%s, %s, %s, %s) "
+                "ON CONFLICT (google_sub) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name, "
+                "last_login_at = now() RETURNING user_id",
+                ("user-" + uuid.uuid4().hex, google_sub, email, name)).fetchone()
+        return row[0]
+
+    def get_user(self, user_id: str) -> dict | None:
+        with psycopg.connect(self.url) as conn:
+            row = conn.execute("SELECT user_id, email, name FROM users WHERE user_id = %s", (user_id,)).fetchone()
+        return None if row is None else {"user_id": row[0], "email": row[1], "name": row[2]}
+
+    def create_run(self, run_id: str, profile: str, user_id: str) -> None:
+        with psycopg.connect(self.url) as conn:
+            conn.execute("INSERT INTO runs (run_id, profile, status, user_id) VALUES (%s, %s, %s, %s)",
+                         (run_id, profile, "running", user_id))
 
     def set_status(self, run_id: str, status: str) -> None:
         with psycopg.connect(self.url) as conn:
@@ -40,13 +56,14 @@ class PostgresStore:
 
     def get_run(self, run_id: str) -> dict | None:
         with psycopg.connect(self.url) as conn:
-            row = conn.execute("SELECT run_id, profile, status, created_at, updated_at FROM runs WHERE run_id = %s",
-                               (run_id,)).fetchone()
+            row = conn.execute(
+                "SELECT run_id, profile, status, created_at, updated_at, user_id FROM runs WHERE run_id = %s",
+                (run_id,)).fetchone()
         if row is None:
             return None
-        run_id, profile, status, created_at, updated_at = row
+        run_id, profile, status, created_at, updated_at, user_id = row
         return {"run_id": run_id, "profile": profile, "status": status,
-                "created_at": created_at.isoformat(), "updated_at": updated_at.isoformat()}
+                "created_at": created_at.isoformat(), "updated_at": updated_at.isoformat(), "user_id": user_id}
 
     def open_book(self, run_id: str, proposal_id: str, plan: dict) -> dict:
         """Create the run's paper book once. Repeating the same proposal returns the stored book."""
@@ -82,13 +99,29 @@ class MemoryStore:
     def __init__(self):
         self._runs: dict[str, dict] = {}
         self._books: dict[str, dict] = {}
+        self._users: dict[str, dict] = {}  # user_id -> {"user_id", "google_sub", "email", "name"}
         self._lock = threading.Lock()
 
-    def create_run(self, run_id: str, profile: str) -> None:
+    def upsert_user(self, google_sub: str, email: str, name: str | None) -> str:
+        with self._lock:
+            for user in self._users.values():
+                if user["google_sub"] == google_sub:
+                    user["email"], user["name"] = email, name
+                    return user["user_id"]
+            user_id = "user-" + uuid.uuid4().hex
+            self._users[user_id] = {"user_id": user_id, "google_sub": google_sub, "email": email, "name": name}
+            return user_id
+
+    def get_user(self, user_id: str) -> dict | None:
+        with self._lock:
+            user = self._users.get(user_id)
+            return None if user is None else {"user_id": user_id, "email": user["email"], "name": user["name"]}
+
+    def create_run(self, run_id: str, profile: str, user_id: str) -> None:
         now = datetime.now(timezone.utc).isoformat()
         with self._lock:
             self._runs[run_id] = {"run_id": run_id, "profile": profile, "status": "running",
-                                  "created_at": now, "updated_at": now}
+                                  "created_at": now, "updated_at": now, "user_id": user_id}
 
     def set_status(self, run_id: str, status: str) -> None:
         with self._lock:

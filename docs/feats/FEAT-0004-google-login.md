@@ -1,6 +1,6 @@
 # FEAT-0004: Google login (Phase 3)
 
-Status: accepted (owner approved 2026-12-09)
+Status: implemented (live Google sign-in by owner pending)
 
 Authorization/scope basis: the owner added Google OAuth login as Phase 3 on 2026-12-08 and asked for this spec on 2026-12-09. Roadmap in the [ADR-0001 addendum](../adrs/ADR-0001-v2-three-agent-stack.md#roadmap-addendum-2026-12-08). Implementation needs owner approval. Per AGENTS.md, Haiku subagents write the code from a lead plan.
 
@@ -16,7 +16,7 @@ Today anyone who can reach `127.0.0.1:8770` sees every run, and runs have no own
 2. After choosing a Google account, the user is back in the app with their name and a **Sign out** button in the header.
 3. Each user sees and approves **only their own** runs and paper portfolios. Another user's run behaves as if it doesn't exist.
 
-Only Google accounts the owner lists as **test users** can sign in. The Google consent screen stays in Testing mode, and the app can optionally enforce its own email allowlist too.
+To keep sign-in to the team, set `AOO_ALLOWED_EMAILS`. Correction found in review (2026-12-09): Google's Testing mode does **not** restrict basic `openid email profile` sign-in to test users, so the app's allowlist is the real restriction. With it empty, any verified Google account can sign in, but still sees only its own runs.
 
 ## Scope and exclusions
 
@@ -45,7 +45,8 @@ In scope:
 - **One address.** The app's canonical address becomes **`http://localhost:8770`** (`AOO_PUBLIC_URL`), because Google redirect URIs and cookies need one stable host.
   - The Host check accepts `localhost:8770` only.
   - The server still binds to 127.0.0.1.
-  - POST requests must carry an `Origin` equal to the public URL. Together with SameSite=Lax, this is the CSRF protection.
+  - The existing Origin rule stays: a request whose `Origin` header is present and differs from the public URL gets 403. Together with SameSite=Lax, this is the CSRF protection. (Owner-approved simplification, 2026-12-09: an absent Origin is not rejected.)
+  - Sign-in works on the built app at `http://localhost:8770/v2/` only. The Vite dev server is not supported for v2 from this phase.
 - **UI pass.**
   - Sign-in screen in the existing visual style.
   - Header with the user's name and Sign out.
@@ -96,7 +97,7 @@ All offline unless marked live; Google's token exchange is stubbed in tests.
 - `/api/v2/runs*` without a session gives 401.
 - **Cross-user check:** user A creates and approves a run; user B gets 404 on both view and approve, and A's book is unchanged.
 - Logout clears the session (then `/me` gives 401).
-- A POST without a matching `Origin` gives 403; Host `127.0.0.1:8770` gives 403; Host `localhost:8770` is accepted.
+- A request with a foreign `Origin` gives 403; Host `127.0.0.1:8770` gives 403; Host `localhost:8770` is accepted.
 - Missing Google config: the server starts and `/auth/login` gives 503 `login_not_configured`.
 - Migration 0003 upgrades cleanly twice; runs from before Phase 3 are invisible to every user.
 - All existing tests still pass, adjusted for sign-in. Frontend build and prettier pass.
@@ -114,4 +115,23 @@ All offline unless marked live; Google's token exchange is stubbed in tests.
 
 ## Closeout evidence
 
-Pending.
+**Process.** The lead wrote the plan; three Haiku agents implemented it: (A) migration 0003, store and service ownership; (B) `auth.py`, API and server entry; (C) the sign-in screen and header. The lead reviewed the diffs and reran the checks.
+
+**Checks (2026-12-09).**
+- All backend test modules: 370 tests OK (v1 and v2), including the cross-user test and the tests for login success, not-allowed, failed, tampered cookie, logout, Host/Origin and missing config.
+- `alembic upgrade head` twice on the dev database: 0002 → 0003, then no change.
+- `npm --prefix frontend run build` OK; prettier OK.
+- Server smoke on `localhost:8770`: health shows `login_configured: false`, `/api/v2/me` gives 401, `/v2/` serves the page.
+- The owner's Windows browser reaches `http://localhost:8770` through WSL.
+
+**Independent review.** GPT-6 Astra (max) via codex, read-only, one round: **SHIP**, no blockers. Notes, not fixed (below the review bar):
+- The tampered-cookie test sets a cookie domain the test client doesn't send, so it really tests a missing cookie.
+- The OAuth tests stub Authlib's token step, so state, PKCE, nonce and signature checks are Authlib's and not tested here.
+- Audience validation uses Authlib's defaults; making `aud` explicit would be stricter.
+- Network or token-signature errors in the callback give a 500 instead of the friendly "sign-in failed" redirect (they fail closed).
+- Testing mode does not restrict sign-in (corrected above); set `AOO_ALLOWED_EMAILS`.
+- Keeping existing rows across 0002 → 0003 is not tested with a populated database (the migration only adds things).
+
+**Also noted.** A request that is both unsigned and malformed gets 422 before 401. The Vite dev server isn't supported for v2.
+
+**Pending.** The owner's Google Cloud client and live browser sign-in with two accounts.

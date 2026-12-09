@@ -45,7 +45,7 @@ class GraphTestCase(unittest.TestCase):
         self.llm = FixtureLLM(responder)
         self.graph = build_graph(self.llm, self.store, InMemorySaver())
         self.run_id = "run-test-" + self.id().rsplit(".", 1)[-1]
-        self.store.create_run(self.run_id, "moderate")
+        self.store.create_run(self.run_id, "moderate", "user-a")
         return self.graph
 
     def config(self):

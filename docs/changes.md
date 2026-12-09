@@ -2,6 +2,11 @@
 
 Updated: 2026-12-08. This file records dated changes; [platform documentation](platform/README.md) owns current contracts. Add new entries at the top and preserve previous outcomes without presenting them as fresh verification.
 
+## 2026-12-09 — Phase 3 Google login delivered
+
+- Google sign-in (Authlib, OIDC with PKCE), a signed session cookie with only the user ID, a users table (migration 0003) and per-user ownership of runs and books. Another user's run returns 404.
+- The app address is now `http://localhost:8770/v2/`. 370 tests OK; independent Astra review SHIP with notes ([FEAT-0004](feats/FEAT-0004-google-login.md)).
+
 ## 2026-12-09 — Phase 2 real data and search delivered
 
 - SEC 10-K filings, company facts and Yahoo prices for 10 companies are snapshotted in Postgres; about 1,640 filing passages are embedded and searched with pgvector.

@@ -1,6 +1,13 @@
 # Handoff — Agent of Odds
 
-## Current checkpoint: v2 Phase 2 done, 2026-12-09
+## Current checkpoint: v2 Phase 3 done, 2026-12-09
+
+- **Last task:** Phase 3, Google login ([FEAT-0004 closeout](feats/FEAT-0004-google-login.md)). 370 tests OK; Astra SHIP.
+- **Run:** same steps as below, but open **http://localhost:8770/v2/** (`127.0.0.1` is now refused). `.env` needs `AOO_SESSION_SECRET` (generated), plus `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and ideally `AOO_ALLOWED_EMAILS` to enable sign-in.
+- **Blocker for the live check:** the owner's Google Cloud OAuth client (steps in FEAT-0004).
+- **Next:** Phase 4 (research skills, full Critic, report).
+
+## Earlier checkpoint: v2 Phase 2 done, 2026-12-09
 
 - **Done overnight** (the owner delegated decisions to the lead's recommendations): Phase 2, real data and search. See the [FEAT-0003 closeout](feats/FEAT-0003-real-data-and-search.md).
 - **Run the demo:**

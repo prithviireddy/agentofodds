@@ -59,32 +59,32 @@ class RunService:
         self.data = data
         self._lock = threading.RLock()  # one state change at a time within this process
 
-    def start(self, profile: str) -> dict:
+    def start(self, profile: str, *, user_id: str) -> dict:
         if profile not in PROFILES:
             raise ServiceError(422, "invalid_profile", "Choose conservative, moderate or aggressive")
         run_id = "run-" + uuid.uuid4().hex
         with self._lock:
-            self.store.create_run(run_id, profile)
+            self.store.create_run(run_id, profile, user_id)
             self.graph.invoke(initial_state(run_id, profile, self.data), _config(run_id))
             self._sync_status(run_id)
-            return self.view(run_id)
+            return self.view(run_id, user_id=user_id)
 
-    def view(self, run_id: str) -> dict:
-        run = self._run_or_404(run_id)
+    def view(self, run_id: str, *, user_id: str) -> dict:
+        run = self._run_or_404(run_id, user_id)
         values = self.graph.get_state(_config(run_id)).values
         return _view(run_id, run["profile"], values)
 
-    def approve(self, run_id: str, proposal_id: str, approved: bool = True) -> dict:
+    def approve(self, run_id: str, proposal_id: str, approved: bool = True, *, user_id: str) -> dict:
         """Record the user's decision on the proposal the run is waiting for.
 
         Repeating the approval of the same proposal returns the existing book.
         """
-        run = self._run_or_404(run_id)
+        run = self._run_or_404(run_id, user_id)
         with self._lock:
             book = self.store.get_book(run_id)
             if book is not None:
                 if book["proposal_id"] == proposal_id:
-                    return self.view(run_id)
+                    return self.view(run_id, user_id=user_id)
                 raise ServiceError(409, "approval_conflict", "This run already has a different paper book")
             values = self.graph.get_state(_config(run_id)).values
             if values.get("status") != "awaiting_approval":
@@ -100,8 +100,9 @@ class RunService:
         status = self.graph.get_state(_config(run_id)).values.get("status", "running")
         self.store.set_status(run_id, status)
 
-    def _run_or_404(self, run_id: str) -> dict:
+    def _run_or_404(self, run_id: str, user_id: str) -> dict:
+        """The run, if it exists and belongs to this user. Other users' runs look exactly like missing ones."""
         run = self.store.get_run(run_id)
-        if run is None:
+        if run is None or run["user_id"] != user_id:
             raise ServiceError(404, "run_not_found", "No run has this identifier")
         return run
