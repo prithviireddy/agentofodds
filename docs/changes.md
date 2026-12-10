@@ -2,6 +2,11 @@
 
 Updated: 2026-12-08. This file records dated changes; [platform documentation](platform/README.md) owns current contracts. Add new entries at the top and preserve previous outcomes without presenting them as fresh verification.
 
+## 2026-12-10 — Phase 4 research skills, Critic checklist and report delivered
+
+- 20 companies with four skills each: fundamentals (SEC facts), news (Finnhub, December 2025), technicals, and market context vs SPY. The Critic has a six-point checklist, and there is a Report tab.
+- 424 tests OK; a live Haiku run completed for all 20 companies with the Critic's approval ([FEAT-0005](feats/FEAT-0005-research-skills-critic-report.md)).
+
 ## 2026-12-09 — Phase 3 Google login delivered
 
 - Google sign-in (Authlib, OIDC with PKCE), a signed session cookie with only the user ID, a users table (migration 0003) and per-user ownership of runs and books. Another user's run returns 404.

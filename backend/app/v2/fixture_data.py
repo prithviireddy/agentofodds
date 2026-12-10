@@ -4,15 +4,37 @@ import json
 from datetime import date
 from decimal import Decimal
 
+from backend.app.agents import critic
+from backend.app.agents.analyst import SKILLS, skill_of
 from backend.app.contracts.market_data import DailyClose, timestamp
 from backend.app.domain.numerical_inputs import PriceInput
 from backend.app.domain.statistics import calculate_price_statistics
+from backend.app.v2 import research_tools, universe
 from backend.app.v2.settings import ROOT
 
 SYMBOLS = ["MSFT", "JPM", "JNJ"]
 WORKFLOW_PATH = ROOT / "fixtures/workflow_demo.json"
 FILL_PATH = ROOT / "fixtures/paper_fills.json"
 STANCES = {"MSFT": "BUY", "JPM": "HOLD", "JNJ": "BUY"}
+AVAILABILITY = "synthetic fixture closes"
+# Invented annual figures in USD (latest fiscal year, prior fiscal year). None means the metric is unavailable.
+FIXTURE_FINANCIALS = {
+    "MSFT": {"revenue": (2_100_000_000, 1_900_000_000), "net_income": (800_000_000, 700_000_000),
+             "operating_cash_flow": (900_000_000, 820_000_000), "equity": 2_000_000_000,
+             "long_term_debt": 400_000_000},
+    "JPM": {"revenue": None, "net_income": (600_000_000, 520_000_000),
+            "operating_cash_flow": (700_000_000, 650_000_000), "equity": 1_500_000_000,
+            "long_term_debt": 900_000_000},
+    "JNJ": {"revenue": (1_000_000_000, 950_000_000), "net_income": (200_000_000, 210_000_000),
+            "operating_cash_flow": (300_000_000, 280_000_000), "equity": 1_200_000_000,
+            "long_term_debt": 300_000_000},
+}
+SKILL_TEXTS = {
+    "fundamentals": "Synthetic company figures show the reported trend for the latest fiscal year.",
+    "news": "Synthetic headlines in the window are mostly positive.",
+    "technicals": "Synthetic price path is judged against its moving average and recent momentum.",
+    "market_context": "Synthetic return is compared with the benchmark and the other companies.",
+}
 
 
 def _workflow_bytes() -> bytes:
@@ -25,6 +47,12 @@ def _workflow() -> dict:
 
 def _companies() -> dict:
     return {company["symbol"]: company for company in _workflow()["companies"]}
+
+
+def _closes(symbol: str) -> dict[str, str]:
+    """Date -> close for the fixture sessions of one company."""
+    data = _workflow()
+    return dict(zip(data["sessions"], _companies()[symbol]["closes"]))
 
 
 def as_of():
@@ -43,14 +71,59 @@ def names() -> dict[str, str]:
     return {symbol: companies[symbol]["name"] for symbol in SYMBOLS}
 
 
+def _news_item(symbol: str, name: str, published: str) -> dict:
+    headline = f"Synthetic headline about {name}"
+    return {
+        "id": f"news:{symbol}:1",
+        "skill": "news",
+        "text": f"{headline} — invented coverage for testing.",
+        "source": {"kind": "news", "publisher": "Fixture", "published": published, "headline": headline, "url": ""},
+    }
+
+
 def evidence() -> dict[str, list[dict]]:
-    """One synthetic evidence document per symbol, with a stable id."""
+    """One synthetic evidence document and one synthetic news item per symbol, with stable ids."""
     text = _workflow()["evidence_text"]
-    return {symbol: [{"id": f"doc:{symbol}:1", "text": text}] for symbol in SYMBOLS}
+    published = as_of().date().isoformat()
+    return {symbol: [{"id": f"doc:{symbol}:1", "text": text}, _news_item(symbol, names()[symbol], published)]
+            for symbol in SYMBOLS}
+
+
+def _ratio(numerator, denominator):
+    if numerator is None or not denominator:
+        return None
+    return round(numerator / denominator, 6)
+
+
+def _change(latest, prior):
+    if latest is None or not prior:
+        return None
+    return round(latest / prior - 1, 6)
+
+
+def _fundamentals_item(symbol: str) -> dict:
+    raw = FIXTURE_FINANCIALS[symbol]
+    revenue_latest, revenue_prior = raw["revenue"] or (None, None)
+    net_latest, net_prior = raw["net_income"]
+    cash_latest, cash_prior = raw["operating_cash_flow"]
+    values = {
+        "revenue_latest": revenue_latest, "revenue_prior": revenue_prior,
+        "revenue_growth": _change(revenue_latest, revenue_prior),
+        "net_income_latest": net_latest, "net_income_prior": net_prior,
+        "net_margin": _ratio(net_latest, revenue_latest),
+        "operating_cash_flow_latest": cash_latest, "operating_cash_flow_prior": cash_prior,
+        "operating_cash_flow_growth": _change(cash_latest, cash_prior),
+        "equity_latest": raw["equity"], "long_term_debt_latest": raw["long_term_debt"],
+        "debt_to_equity": _ratio(raw["long_term_debt"], raw["equity"]),
+    }
+    values = {key: None if value is None else float(value) for key, value in values.items()}
+    return {"id": f"tool:fundamentals:{symbol}", "skill": "fundamentals",
+            "latest_period_end": "2024-12-31", "prior_period_end": "2023-12-31", "filed": "2025-01-20",
+            **values, "unavailable": [key for key, value in values.items() if value is None]}
 
 
 def price_statistics() -> dict:
-    """Covariance and per-symbol tool results computed by the v1 statistics code from the fixture closes."""
+    """Covariance, per-symbol tool items computed from the fixture closes, and the exclusions (none)."""
     data = _workflow()
     companies = _companies()
     cutoff = timestamp(data["as_of"])
@@ -65,17 +138,33 @@ def price_statistics() -> dict:
     stats = calculate_price_statistics(prices)
     index = list(stats.symbols)
     observations = {symbol: stats.observation_count for symbol in index}
-    tools = {}
-    for position, symbol in enumerate(index):
-        tools[symbol] = [{
-            "id": f"tool:prices:{symbol}",
-            "observation_count": stats.observation_count,
-            "mean_simple_return": round(stats.mean_simple_return[position], 6),
-            "sample_volatility": round(stats.sample_volatility[position], 6),
-            "cumulative_return": round(stats.cumulative_return[position], 6),
-        }]
+    technicals = {symbol: research_tools.technicals(symbol, _closes(symbol), AVAILABILITY) for symbol in SYMBOLS}
+    universe_returns = {symbol: item["return_12m"] for symbol, item in technicals.items()}
+    tools = {
+        symbol: [
+            _fundamentals_item(symbol),
+            technicals[symbol],
+            research_tools.market_context(symbol, universe.SECTORS.get(symbol), _closes(symbol), None,
+                                          universe_returns),
+        ]
+        for symbol in SYMBOLS
+    }
     return {"index": index, "covariance": [list(row) for row in stats.covariance],
-            "observation_counts": observations, "tools": tools}
+            "observation_counts": observations, "tools": tools, "excluded": {}}
+
+
+def data_info() -> dict:
+    """Synthetic data description in the same shape as the snapshot data (no benchmark, no filings)."""
+    sessions = _workflow()["sessions"]
+    return {
+        "cutoff": as_of().date().isoformat(),
+        "price_window": [sessions[0], sessions[-1]],
+        "fill_date": fill()["execution_at"][:10],
+        "benchmark": None,
+        "filings": {symbol: None for symbol in SYMBOLS},
+        "news_counts": {symbol: 1 for symbol in SYMBOLS},
+        "availability": AVAILABILITY,
+    }
 
 
 def fill() -> dict:
@@ -93,24 +182,29 @@ def fill() -> dict:
     }
 
 
+def _analyst_card(payload: dict) -> dict:
+    """One finding per skill that has data in the request, citing that skill's items. 10-K passages count as fundamentals."""
+    groups = {}
+    for item in payload["evidence"] + payload["tools"]:
+        groups.setdefault(skill_of(item["id"]) or "fundamentals", []).append(item["id"])
+    findings = [{"skill": skill, "text": SKILL_TEXTS[skill], "citations": groups[skill]}
+                for skill in SKILLS if skill in groups]
+    return {
+        "company": payload["company"],
+        "status": "success",
+        "stance": STANCES.get(payload["company"], "HOLD"),
+        "confidence": "medium",
+        "findings": findings,
+        "risks": ["Fixture data is invented for testing."],
+        "limitations": ["Synthetic evidence; not real company information."],
+    }
+
+
 def default_responder(role: str, system: str, user: str) -> dict:
     """Scripted stand-in for the model. It only uses ids and numbers that are present in the request."""
     payload = json.loads(user)
     if role == "analyst":
-        ids = [item["id"] for item in payload["evidence"][:1] + payload["tools"][:1]]
-        return {
-            "company": payload["company"],
-            "status": "success",
-            "stance": STANCES.get(payload["company"], "HOLD"),
-            "confidence": "medium",
-            "findings": [{
-                "skill": "fundamentals",
-                "text": "Synthetic filing passage reports a revenue change during the quarter.",
-                "citations": ids,
-            }],
-            "risks": ["Fixture data is invented for testing."],
-            "limitations": ["Synthetic evidence; not real company information."],
-        }
+        return _analyst_card(payload)
     if role == "rationale":
         holdings = []
         for symbol in payload["weights"]:
@@ -123,5 +217,6 @@ def default_responder(role: str, system: str, user: str) -> dict:
         return {"summary": "Allocation follows the minimum-variance optimiser within the chosen profile.",
                 "holdings": holdings}
     if role == "critic":
-        return {"decision": "APPROVE", "target": None, "feedback": "", "notes": []}
+        checks = [{"name": name, "result": "pass", "note": "Fixture check."} for name in critic.CHECK_NAMES]
+        return {"decision": "APPROVE", "target": None, "feedback": "", "notes": [], "checks": checks}
     raise ValueError(f"Unknown agent role: {role}")

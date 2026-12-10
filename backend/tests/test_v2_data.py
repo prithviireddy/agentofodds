@@ -30,9 +30,26 @@ class FixtureDataTests(unittest.TestCase):
         self.assertTrue(all(len(row) == size for row in stats["covariance"]))
         self.assertTrue(all(count >= 2 for count in stats["observation_counts"].values()))
         for symbol in fixture_data.SYMBOLS:
-            tool = stats["tools"][symbol][0]
-            self.assertEqual(tool["id"], f"tool:prices:{symbol}")
-            self.assertEqual(tool["observation_count"], stats["observation_counts"][symbol])
+            tools = {tool["skill"]: tool for tool in stats["tools"][symbol]}
+            self.assertEqual(set(tools), {"fundamentals", "technicals", "market_context"})
+            self.assertEqual(tools["technicals"]["id"], f"tool:technicals:{symbol}")
+            self.assertEqual(tools["technicals"]["observation_count"], 3)
+            self.assertEqual(tools["market_context"]["id"], f"tool:market:{symbol}")
+            self.assertIsNone(tools["market_context"]["benchmark"])
+
+    def test_fundamentals_marks_missing_revenue_as_unavailable(self):
+        tools = {tool["skill"]: tool for tool in fixture_data.price_statistics()["tools"]["JPM"]}
+        self.assertIsNone(tools["fundamentals"]["revenue_growth"])
+        self.assertIn("revenue_latest", tools["fundamentals"]["unavailable"])
+
+    def test_news_and_data_info_are_present(self):
+        evidence = fixture_data.evidence()
+        self.assertEqual([item["skill"] for item in evidence["MSFT"] if item["id"].startswith("news:")], ["news"])
+        info = fixture_data.data_info()
+        self.assertIsNone(info["benchmark"])
+        self.assertEqual(info["news_counts"], {symbol: 1 for symbol in fixture_data.SYMBOLS})
+        self.assertEqual(set(info), {"cutoff", "price_window", "fill_date", "benchmark", "filings", "news_counts",
+                                     "availability"})
 
     def test_fill_matches_opening_plan_format(self):
         fill = fixture_data.fill()

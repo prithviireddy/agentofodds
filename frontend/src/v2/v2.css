@@ -266,11 +266,6 @@ button.primary:active:not(:disabled) {
   display: flex;
   flex-direction: column;
 }
-.skill {
-  font-size: 13px;
-  font-weight: 600;
-  text-transform: capitalize;
-}
 .citations {
   font-size: 13px;
   color: var(--muted);
@@ -373,6 +368,95 @@ td:nth-child(3) {
 }
 .approval button {
   width: auto;
+}
+.tabs {
+  display: flex;
+  gap: var(--space-xs);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: var(--space-lg);
+}
+.tab {
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: var(--space-xs) var(--space-sm);
+  margin-bottom: -1px;
+  font-weight: 600;
+}
+.tab[aria-selected="true"] {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: var(--space-sm);
+}
+.filter {
+  width: auto;
+  padding: 4px 14px;
+  font-size: 14px;
+  background: var(--canvas);
+  color: var(--ink);
+  border: 1px solid var(--control-line);
+}
+.filter[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--canvas);
+}
+.badge-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.badge-skill {
+  font-size: 12px;
+  padding: 1px 10px;
+  border-color: var(--control-line);
+}
+.report-company {
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: var(--space-lg);
+  margin-bottom: var(--space-sm);
+}
+.report-company .findings li {
+  border-top-color: var(--soft-line);
+}
+.skill-group {
+  margin-top: var(--space-sm);
+}
+.check-result {
+  font-weight: 600;
+}
+.check-pass {
+  color: #1e7b34;
+}
+.check-concern {
+  color: #8a5300;
+}
+.check-fail {
+  color: #b00020;
+}
+.stat-table {
+  background: transparent;
+  font-size: 14px;
+}
+.stat-table th,
+.stat-table td {
+  border-bottom: 1px solid var(--soft-line);
+  white-space: normal;
+  font-weight: 400;
+}
+.stat-table th {
+  width: 45%;
+  color: var(--muted);
 }
 @media (max-width: 800px) {
   .layout {

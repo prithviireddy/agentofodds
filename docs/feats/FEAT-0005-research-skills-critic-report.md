@@ -1,6 +1,6 @@
 # FEAT-0005: Research skills, full Critic and report (Phase 4)
 
-Status: accepted (owner approved 2026-12-10). Owner decisions 2026-12-10: universe expanded to 20 companies (see the ADR-0001 addendum); SPY benchmark accepted; author review only, with no Astra round, accepted. News from Finnhub accepted (see the News bullet).
+Status: implemented (owner browser check pending). Accepted 2026-12-10. Owner decisions 2026-12-10: universe expanded to 20 companies (see the ADR-0001 addendum); SPY benchmark accepted; author review only, with no Astra round, accepted. News from Finnhub accepted (see the News bullet).
 
 Authorization/scope basis: the owner asked on 2026-12-10 to "write the phase 4 spec". Roadmap in the [ADR-0001 addendum](../adrs/ADR-0001-v2-three-agent-stack.md#roadmap-addendum-2026-12-08). Implementation needs owner approval. Per AGENTS.md, Haiku subagents write the code from a lead plan.
 
@@ -145,4 +145,28 @@ Excluded:
 
 ## Closeout evidence
 
-Pending.
+**Process.** The lead wrote the plan. Four Haiku agents built it: the calculators (`research_tools.py`), the agents and report, data integration, and the Report tab. A fifth follow-up added SEC tag fallbacks and the short-ticker news rule. The lead verified the results.
+
+**Checks (2026-12-10).**
+- 424 tests OK (v1 and v2); frontend build and prettier OK.
+- Fundamentals spot-checked against published annual figures, revenue and net income: MSFT FY2025, AAPL FY2025, JPM 2024, NEE 2024, CAT 2024, XOM 2024, PG FY2025. Most companies show FY2024, because their FY2025 10-Ks were filed after the cutoff.
+- Beta and correlation recomputed independently and matched, for example META 1.39, MSFT 0.88, DUK −0.04 (utilities and JNJ were nearly uncorrelated with SPY in 2025).
+
+**Deviations found on real data (approved).**
+- The revenue tag is the one with the most recent period, not the first tag in the priority list. Some companies' `Revenues` tag stops in 2010–2018.
+- A 400-day freshness guard rejects stale series.
+- One anchor period per card.
+- Fallback tags: `RegulatedAndUnregulatedOperatingRevenue` (NEE, DUK), `NetIncomeLossAvailableToCommonStockholdersBasic` (CAT), equity including noncontrolling interest (JNJ, PG, V, CAT; broader than parent-only equity), and `LongTermDebtAndCapitalLeaseObligations` (XOM, CVX).
+- The only gap left is JPM long-term debt.
+- One- and two-letter tickers (V, HD) match news by company name only.
+
+**Live Haiku run (owner-authorised).** Run `run-f583ba74303443c99d79b41442bddbe8`, moderate profile, about 4.5 minutes:
+- All 20 cards succeeded, and every card had findings in all four skills.
+- 19 HOLD and 1 AVOID (HD, excluded).
+- Critic APPROVE: 5 checks passed and `portfolio_fit` was a concern; the Python `constraints` check passed.
+- 10 holdings plus 20% cash; annualised volatility 8.9%; DUK 26.4% was the largest holding.
+
+**Notes.**
+- Stances are mostly HOLD.
+- The minimum-variance optimiser favours low-beta stocks; Phase 5 risk work may revisit this.
+- The Report tab has not been checked in a browser.

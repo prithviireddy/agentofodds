@@ -41,6 +41,8 @@ class RunState(TypedDict, total=False):
     report: dict | None
     sources: dict
     data_label: str
+    data_info: dict
+    names: dict
 
 
 def initial_state(run_id: str, profile: str, data=fixture_data) -> dict:
@@ -53,6 +55,8 @@ def initial_state(run_id: str, profile: str, data=fixture_data) -> dict:
         "cards": {},
         "sources": {},
         "data_label": data.data_label(),
+        "data_info": data.data_info(),
+        "names": data.names(),
         "revision_used": False,
         "revise_target": None,
         "revise_feedback": None,

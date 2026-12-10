@@ -23,7 +23,10 @@ from backend.app.v2.store import MemoryStore
 
 URL = None
 KEY = index_key(FakeEmbedder().identity, universe.CHUNKER, snapshot_data.CORPUS)
-FIXTURE_10K = Path(__file__).resolve().parents[2] / "fixtures" / "v2" / "sec_10k_sample.html"
+FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "v2"
+FIXTURE_10K = FIXTURES / "sec_10k_sample.html"
+FIXTURE_FACTS = FIXTURES / "companyfacts_sample.json"
+FIXTURE_NEWS = FIXTURES / "finnhub_news_sample.json"
 FILED = "2025-07-30"
 # symbol -> (accession, kind of data). MSFT, GOOGL, AMZN and WMT have filings and prices; JNJ has a split in the window.
 COMPANIES = {
@@ -75,6 +78,18 @@ def seed() -> None:
         payload = yahoo_payload(symbol, offset * 3.0)
         snaps.save("yahoo", symbol, "history", {"start": universe.PRICE_START, "end": "2026-01-09"},
                    json.dumps(payload, sort_keys=True).encode(), "test")
+    snaps.save("yahoo", "SPY", "history", {"start": universe.PRICE_START, "end": "2026-01-09"},
+               json.dumps(yahoo_payload("SPY", 0.0), sort_keys=True).encode(), "test")
+    snaps.save("sec", "MSFT", "companyfacts", {"url": "https://data.sec.gov/test", "cik": "789019"},
+               FIXTURE_FACTS.read_bytes())
+    # The stored Finnhub snapshot is {"articles": [...]}; the saved fixture is the bare list of (synthetic) articles.
+    # One inline article names Microsoft so MSFT has relevant news inside the cutoff.
+    relevant = {"id": 2001, "datetime": 1767052800, "headline": "Microsoft expands its AI cloud offer",
+                "summary": "Microsoft said demand for its cloud services stayed strong.", "source": "CNBC",
+                "url": "https://example.test/msft"}
+    news = {"articles": json.loads(FIXTURE_NEWS.read_text()) + [relevant]}
+    snaps.save("finnhub", "MSFT", "company_news", {"from": "2025-12-01", "to": "2025-12-31"},
+               json.dumps(news, sort_keys=True).encode())
     ingest.embed_stored_filings(list(COMPANIES), snaps, PassageStore(URL), FakeEmbedder(), KEY)
 
 
@@ -96,6 +111,10 @@ def setUpModule():
     snapshot_data.configure(URL, KEY)
 
 
+def tool_for(symbol: str, skill: str) -> dict:
+    return next(tool for tool in snapshot_data.price_statistics()["tools"][symbol] if tool["skill"] == skill)
+
+
 class SnapshotDataTests(unittest.TestCase):
     def setUp(self):
         snapshot_data.configure(URL, KEY)
@@ -103,8 +122,10 @@ class SnapshotDataTests(unittest.TestCase):
     def test_evidence_ids_are_sec_passages_for_the_company(self):
         evidence = snapshot_data.evidence()
         self.assertTrue(evidence["MSFT"])
-        self.assertLessEqual(len(evidence["MSFT"]), 8)
-        for item in evidence["MSFT"]:
+        passages = [item for item in evidence["MSFT"] if item["id"].startswith("sec:")]
+        self.assertTrue(passages)
+        self.assertLessEqual(len(passages), 8)
+        for item in passages:
             self.assertTrue(item["id"].startswith(f"sec:MSFT:{COMPANIES['MSFT']}:"), item["id"])
             self.assertEqual(item["source"]["symbol"], "MSFT")
             self.assertEqual(item["source"]["filed"], FILED)
@@ -129,12 +150,39 @@ class SnapshotDataTests(unittest.TestCase):
     def test_volatility_is_positive_and_labelled_as_proxy(self):
         stats = snapshot_data.price_statistics()
         self.assertEqual(stats["index"], ["MSFT", "GOOGL", "AMZN", "WMT"])
-        tool = stats["tools"]["MSFT"][0]
-        self.assertEqual(tool["id"], "tool:prices:MSFT")
+        tool = tool_for("MSFT", "technicals")
+        self.assertEqual(tool["id"], "tool:technicals:MSFT")
         self.assertGreater(tool["sample_volatility"], 0)
         self.assertAlmostEqual(tool["annualised_volatility"], tool["sample_volatility"] * 252 ** 0.5, places=4)
         self.assertTrue(tool["availability"].startswith("proxy:"))
-        self.assertEqual(tool["observation_count"], 29)
+        self.assertEqual(tool["observation_count"], 30)
+        self.assertEqual(stats["observation_counts"]["MSFT"], 29)
+
+    def test_msft_has_fundamentals_technicals_and_market_tools(self):
+        tools = {tool["skill"]: tool for tool in snapshot_data.price_statistics()["tools"]["MSFT"]}
+        self.assertEqual(set(tools), {"fundamentals", "technicals", "market_context"})
+        self.assertEqual(tools["fundamentals"]["id"], "tool:fundamentals:MSFT")
+        self.assertTrue(tools["fundamentals"]["latest_period_end"].startswith("2025"))
+        self.assertEqual(tools["market_context"]["id"], "tool:market:MSFT")
+        self.assertEqual(tools["market_context"]["benchmark"], "SPY")
+        self.assertEqual(tools["market_context"]["sector"], "Information Technology")
+        self.assertIsNotNone(tools["market_context"]["beta"])
+
+    def test_company_without_prices_or_facts_has_no_tools(self):
+        self.assertEqual(snapshot_data.price_statistics()["tools"]["LIN"], [])
+
+    def test_news_is_in_evidence_and_data_info_describes_sources(self):
+        news = [item for item in snapshot_data.evidence()["MSFT"] if item["id"].startswith("news:MSFT:")]
+        self.assertTrue(news)
+        self.assertEqual(news[0]["skill"], "news")
+        self.assertEqual(news[0]["source"]["kind"], "news")
+        self.assertTrue(all(item["source"]["published"] <= "2025-12-31" for item in news))
+        info = snapshot_data.data_info()
+        self.assertEqual(info["benchmark"], "SPY")
+        self.assertEqual(info["filings"]["MSFT"], FILED)
+        self.assertIsNone(info["filings"]["LIN"])
+        self.assertEqual(info["news_counts"]["MSFT"], len(news))
+        self.assertEqual(info["price_window"], [universe.PRICE_START, universe.PRICE_END])
 
     def test_covariance_is_square_annual_and_matches_volatility(self):
         stats = snapshot_data.price_statistics()
@@ -143,7 +191,8 @@ class SnapshotDataTests(unittest.TestCase):
         self.assertTrue(all(len(row) == size for row in stats["covariance"]))
         for position, symbol in enumerate(stats["index"]):
             annual_variance = stats["covariance"][position][position]
-            self.assertAlmostEqual(annual_variance, stats["tools"][symbol][0]["annualised_volatility"] ** 2, places=4)
+            self.assertAlmostEqual(annual_variance, tool_for(symbol, "technicals")["annualised_volatility"] ** 2,
+                                   places=4)
 
     def test_fill_uses_as_traded_close_with_later_split(self):
         quotes = snapshot_data.fill()["quotes"]
@@ -184,7 +233,7 @@ class SnapshotRunTests(unittest.TestCase):
         service = RunService(graph, store, snapshot_data)
         view = service.start("moderate", user_id="user-a")
         self.assertEqual(view["status"], "awaiting_approval")
-        self.assertTrue(view["data_label"].startswith("SEC 10-K filings"))
+        self.assertTrue(view["data_label"].startswith("SEC filings"))
 
         self.assertEqual(view["eligibility"]["excluded"]["JNJ"], ["corporate_action_in_window"])
         self.assertIn("missing_data", view["eligibility"]["excluded"]["NEE"])
@@ -201,6 +250,8 @@ class SnapshotRunTests(unittest.TestCase):
         approved = service.approve(view["run_id"], view["proposal_id"], user_id="user-a")
         self.assertEqual(approved["status"], "completed")
         self.assertIsNotNone(approved["book"])
+        self.assertEqual(approved["report"]["data_sources"]["benchmark"], "SPY")
+        self.assertEqual(approved["report"]["critic"]["checks"][-1]["name"], "constraints")
 
 
 if __name__ == "__main__":

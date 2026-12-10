@@ -1,16 +1,15 @@
-"""Real evidence and prices for runs, read from stored snapshots and passages in Postgres (FEAT-0003).
+"""Real evidence, tool results and prices for runs, read from stored snapshots and passages in Postgres (FEAT-0003, FEAT-0005).
 
 Same interface as fixture_data. Everything is read from the database once and cached in this module.
-Runs never call SEC, Yahoo or the embedding provider; `ingest --live` is the only live step.
+Runs never call SEC, Yahoo, Finnhub or the embedding provider; `ingest --live` is the only live step.
 """
 import json
-import math
 
 import numpy as np
 
 from backend.app.contracts.market_data import timestamp
 from backend.app.llm.embeddings import index_key
-from backend.app.v2 import settings, universe
+from backend.app.v2 import research_tools, settings, universe
 from backend.app.v2.passages import IndexMismatch, PassageStore
 from backend.app.v2.snapshots import SnapshotStore
 from backend.app.v2.sources import SourceError, yahoo
@@ -93,31 +92,68 @@ def _statistics(histories: dict) -> dict:
     index = [symbol for symbol in SYMBOLS if symbol in closes]
     dates = sorted(set.intersection(*(set(closes[symbol]) for symbol in index))) if index else []
     observations = {symbol: 0 for symbol in SYMBOLS}
-    tools = {symbol: [] for symbol in SYMBOLS}
     covariance = []
     if len(dates) >= 3:
         prices = np.array([[float(closes[symbol][day]) for symbol in index] for day in dates])
         returns = prices[1:] / prices[:-1] - 1.0
-        mean = returns.mean(axis=0)
-        volatility = returns.std(axis=0, ddof=1)
-        cumulative = prices[-1] / prices[0] - 1.0
         covariance = (np.atleast_2d(np.cov(returns, rowvar=False, ddof=1)) * TRADING_DAYS).tolist()
-        count = returns.shape[0]
-        for position, symbol in enumerate(index):
-            observations[symbol] = count
-            tools[symbol] = [{
-                "id": f"tool:prices:{symbol}",
-                "observation_count": count,
-                "mean_simple_return": round(float(mean[position]), 6),
-                "sample_volatility": round(float(volatility[position]), 6),
-                "annualised_volatility": round(float(volatility[position]) * math.sqrt(TRADING_DAYS), 6),
-                "cumulative_return": round(float(cumulative[position]), 6),
-                "availability": AVAILABILITY,
-            }]
+        for symbol in index:
+            observations[symbol] = returns.shape[0]
     else:
         index = []
-    return {"index": index, "covariance": covariance, "observation_counts": observations, "tools": tools,
-            "excluded": excluded}
+    return {"index": index, "covariance": covariance, "observation_counts": observations, "excluded": excluded}
+
+
+def _tool_closes(payload: dict | None) -> dict[str, str]:
+    """Window closes for the tools, or {} when there is no history or a split inside the window makes them unusable."""
+    if not payload or yahoo.splits_between(payload, universe.PRICE_START, universe.PRICE_END):
+        return {}
+    return yahoo.closes_in_window(payload, universe.PRICE_START, universe.PRICE_END)
+
+
+def _tools(histories: dict, benchmark: dict | None, companyfacts: dict) -> dict[str, list[dict]]:
+    """Fundamentals, technicals and market-context items per company, each only where it can be computed.
+
+    Technicals and market context need window closes; the equal-weight universe average uses every company's
+    12-month return. A missing SPY history leaves the benchmark fields None.
+    """
+    closes = {symbol: _tool_closes(histories[symbol]) for symbol in SYMBOLS}
+    closes = {symbol: window for symbol, window in closes.items() if window}
+    technicals = {symbol: research_tools.technicals(symbol, window, AVAILABILITY) for symbol, window in closes.items()}
+    universe_returns = {symbol: item["return_12m"] for symbol, item in technicals.items()}
+    benchmark_closes = _tool_closes(benchmark) or None
+    tools = {}
+    for symbol in SYMBOLS:
+        items = []
+        if companyfacts.get(symbol):
+            items.append(research_tools.fundamentals(symbol, companyfacts[symbol], CUTOFF_DATE))
+        if symbol in technicals:
+            items.append(technicals[symbol])
+            items.append(research_tools.market_context(symbol, universe.SECTORS.get(symbol), closes[symbol],
+                                                       benchmark_closes, universe_returns))
+        tools[symbol] = items
+    return tools
+
+
+def _latest_payload(snapshots: SnapshotStore, source: str, symbol: str, kind: str) -> dict | None:
+    row = snapshots.latest(source, symbol, kind)
+    return json.loads(row["payload"]) if row else None
+
+
+def _info(snapshots: SnapshotStore, benchmark: dict | None, news: dict) -> dict:
+    filings = {}
+    for symbol in SYMBOLS:
+        row = snapshots.latest("sec", symbol, "10k")
+        filings[symbol] = row["params"].get("filed") if row else None
+    return {
+        "cutoff": CUTOFF_DATE,
+        "price_window": [universe.PRICE_START, universe.PRICE_END],
+        "fill_date": universe.FILL_DATE,
+        "benchmark": universe.BENCHMARK if _tool_closes(benchmark) else None,
+        "filings": filings,
+        "news_counts": {symbol: len(news[symbol]) for symbol in SYMBOLS},
+        "availability": AVAILABILITY,
+    }
 
 
 def _fill(histories: dict, index: list[str]) -> dict:
@@ -136,10 +172,12 @@ def _load() -> dict:
     url, key = _connection()
     snapshots = SnapshotStore(url)
     passages = PassageStore(url)
-    histories = {}
-    for symbol in SYMBOLS:
-        row = snapshots.latest("yahoo", symbol, "history")
-        histories[symbol] = json.loads(row["payload"]) if row else None
+    histories = {symbol: _latest_payload(snapshots, "yahoo", symbol, "history") for symbol in SYMBOLS}
+    benchmark = _latest_payload(snapshots, "yahoo", universe.BENCHMARK, "history")
+    companyfacts = {symbol: _latest_payload(snapshots, "sec", symbol, "companyfacts") for symbol in SYMBOLS}
+    news_payloads = {symbol: _latest_payload(snapshots, "finnhub", symbol, "company_news") for symbol in SYMBOLS}
+    news = {symbol: research_tools.select_news(symbol, universe.NAMES[symbol], news_payloads[symbol], CUTOFF_DATE)
+            for symbol in SYMBOLS}
     vectors = {}
     for query_id in universe.QUERIES:
         vector = passages.query_vector(key, query_id)
@@ -147,10 +185,13 @@ def _load() -> dict:
             raise IndexMismatch("index_mismatch: query vectors are missing for this embedding index; run ingest --live")
         vectors[query_id] = vector
     stats = _statistics(histories)
+    stats["tools"] = _tools(histories, benchmark, companyfacts)
+    evidence = {symbol: _evidence(passages, key, vectors, symbol) + news[symbol] for symbol in SYMBOLS}
     _cache.update({
-        "evidence": {symbol: _evidence(passages, key, vectors, symbol) for symbol in SYMBOLS},
+        "evidence": evidence,
         "stats": stats,
         "fill": _fill(histories, stats["index"]),
+        "info": _info(snapshots, benchmark, news),
     })
     return _cache
 
@@ -165,12 +206,12 @@ def names() -> dict[str, str]:
 
 
 def evidence() -> dict[str, list[dict]]:
-    """Up to 8 stored 10-K passages per company, each with its source fields."""
+    """Up to 8 stored 10-K passages and up to 20 relevant news headlines per company, each with its source fields."""
     return _load()["evidence"]
 
 
 def price_statistics() -> dict:
-    """Index, annualised covariance, per-company tool values and the exclusions with their reasons."""
+    """Index, annualised covariance, per-company tool items and the exclusions with their reasons."""
     return _load()["stats"]
 
 
@@ -179,5 +220,10 @@ def fill() -> dict:
     return _load()["fill"]
 
 
+def data_info() -> dict:
+    """Cutoff, price window, benchmark, 10-K filing dates, news counts and the availability proxy, for the report."""
+    return _load()["info"]
+
+
 def data_label() -> str:
-    return "SEC 10-K filings and Yahoo prices up to 31 Dec 2025"
+    return "SEC filings, Finnhub news and Yahoo prices up to 31 Dec 2025"

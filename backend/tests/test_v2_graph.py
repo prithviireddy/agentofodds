@@ -5,6 +5,7 @@ import unittest
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
+from backend.app.agents.analyst import SKILLS
 from backend.app.llm.fixture import FixtureLLM
 from backend.app.llm.port import LLMError
 from backend.app.v2 import fixture_data
@@ -21,6 +22,12 @@ def avoid_responder(role, system, user):
     return result
 
 
+def with_checks(decision):
+    """A critic output with the five model checks, all passing (the critic schema requires them)."""
+    names = ("evidence_support", "skill_coverage", "stance_consistency", "risk_disclosure", "portfolio_fit")
+    return dict(decision, checks=[{"name": name, "result": "pass", "note": "Test check."} for name in names])
+
+
 def scripted_critic(decisions):
     """Serve the given critic decisions in order, then APPROVE. Analyst calls are counted per company."""
     counts = {"analyst": {}}
@@ -32,8 +39,8 @@ def scripted_critic(decisions):
             return fixture_data.default_responder(role, system, user)
         if role == "critic":
             if decisions:
-                return decisions.pop(0)
-            return {"decision": "APPROVE", "target": None, "feedback": "", "notes": []}
+                return with_checks(decisions.pop(0))
+            return with_checks({"decision": "APPROVE", "target": None, "feedback": "", "notes": []})
         return fixture_data.default_responder(role, system, user)
 
     return responder, counts
@@ -164,6 +171,23 @@ class FailureTests(GraphTestCase):
         self.assertEqual(state["status"], "failed")
         self.assertEqual(state["error"]["status"], "policy_infeasible")
         self.assertIsNone(self.store.get_book(self.run_id))
+
+
+class FourSkillTests(GraphTestCase):
+    def test_fixture_run_covers_four_skills_with_checklist_and_report(self):
+        self.make()
+        state = self.start()
+        self.assertEqual(state["status"], "awaiting_approval")
+        self.assertTrue(state["eligibility"]["eligible"])
+        for symbol in state["eligibility"]["eligible"]:
+            skills = {finding["skill"] for finding in state["cards"][symbol]["findings"]}
+            self.assertEqual(skills, set(SKILLS), symbol)
+        self.assertEqual(len(state["critic"]["checks"]), 6)
+        report = self.approve(state["proposal_id"])["report"]
+        self.assertEqual(report["data_sources"]["benchmark"], None)
+        self.assertEqual(report["critic"]["checks"][-1]["name"], "constraints")
+        self.assertEqual(report["research"][0]["name"], "Microsoft")
+        self.assertEqual(set(report["research"][0]["findings_by_skill"]), set(SKILLS))
 
 
 if __name__ == "__main__":

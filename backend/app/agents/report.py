@@ -2,29 +2,52 @@
 
 from decimal import Decimal
 
+from backend.app.agents import analyst
 from backend.app.domain.paper import display
+from backend.app.v2 import universe
 
 TITLE = "Agent of Odds research and paper portfolio"
 NOT_HELD_REASON = "Not held (optimiser weight 0)"
+LIMITATIONS = [
+    "Research uses only data dated on or before 31 Dec 2025, but the AI model may already know later events "
+    "from its training.",
+    "Price availability uses a proxy (close known at 22:00 UTC).",
+    "Paper portfolio only; not investment advice.",
+    "News covers about two weeks (15–31 Dec 2025) from the free Finnhub plan.",
+]
 
 
 def build_report(state: dict) -> dict:
-    """Return the user-facing report for a completed run."""
+    """Return the user-facing report for a completed run.
+
+    Runs saved before Phase 4 lack some fields (names, data_info, critic notes and checks); they render with defaults.
+    """
     cards = state["cards"]
     allocation = state["allocation"]
     rationale = state["rationale"]
     critic = state["critic"]
+    names = state.get("names", {})
     reasons = {holding["symbol"]: holding for holding in rationale["holdings"]}
 
     research = []
     for symbol in state["symbols"]:
         card = cards[symbol]
+        findings = card["findings"]
         research.append({
             "symbol": symbol,
+            "name": names.get(symbol, symbol),
+            "sector": universe.SECTORS.get(symbol),
+            "status": card.get("status"),
             "stance": card["stance"],
             "confidence": card["confidence"],
-            "findings": card["findings"],
+            "findings": findings,
+            "findings_by_skill": {
+                skill: [finding for finding in findings if finding["skill"] == skill]
+                for skill in analyst.SKILLS
+                if any(finding["skill"] == skill for finding in findings)
+            },
             "risks": card["risks"],
+            "limitations": card.get("limitations", []),
         })
 
     holdings = []
@@ -68,6 +91,14 @@ def build_report(state: dict) -> dict:
         "cash": {"weight": allocation["cash_weight"], "amount": allocation["cash_amount"]},
         "volatility": allocation["volatility"],
         "summary": rationale["summary"],
-        "critic": {"decision": critic["decision"], "feedback": critic["feedback"], "notes": critic["notes"]},
+        "critic": {
+            "decision": critic["decision"],
+            "feedback": critic.get("feedback", ""),
+            "notes": critic.get("notes", []),
+            "checks": critic.get("checks"),
+        },
+        "data_sources": state.get("data_info"),
+        "limitations": list(LIMITATIONS),
+        "skills": list(analyst.SKILLS),
         "book": book,
     }

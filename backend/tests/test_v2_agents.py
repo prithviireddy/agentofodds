@@ -10,6 +10,7 @@ from backend.app.agents.text import first, trim
 from backend.app.agents.profiles import policy_for, policy_from_dict, policy_to_dict
 from backend.app.llm.fixture import FixtureLLM
 from backend.app.llm.port import LLMResult
+from backend.app.v2 import universe
 
 AS_OF = datetime(2026, 1, 2, 21, 0, tzinfo=timezone.utc)
 INDEX = ["MSFT", "JPM", "JNJ"]
@@ -39,6 +40,10 @@ def tools_for(symbol):
 def allocation_for(profile="moderate", symbols=None):
     symbols = INDEX if symbols is None else symbols
     return portfolio.allocate(profile, symbols, AS_OF, COVARIANCE, INDEX)
+
+
+def passing_checks():
+    return [{"name": name, "result": "pass", "note": "Synthetic check."} for name in critic.CHECK_NAMES]
 
 
 def fake_rationale(weights):
@@ -143,12 +148,18 @@ class AnalystTest(unittest.TestCase):
         # The module-level schema must not be mutated by the per-call copy.
         self.assertNotIn("const", analyst.ANALYST_SCHEMA["properties"]["company"])
 
-    def test_seven_findings_are_trimmed_to_the_first_five(self):
+    def test_nine_findings_are_trimmed_to_the_first_eight(self):
         long = card("MSFT")
-        long["findings"] = [dict(long["findings"][0], text=f"Finding {i}.") for i in range(7)]
+        long["findings"] = [dict(long["findings"][0], text=f"Finding {i}.") for i in range(9)]
         result, _ = self.run_with(long)
-        self.assertEqual(len(result["findings"]), 5)
-        self.assertEqual([f["text"] for f in result["findings"]], [f"Finding {i}." for i in range(5)])
+        self.assertEqual(len(result["findings"]), 8)
+        self.assertEqual([f["text"] for f in result["findings"]], [f"Finding {i}." for i in range(8)])
+
+    def test_eight_findings_are_all_kept(self):
+        full = card("MSFT")
+        full["findings"] = [dict(full["findings"][0], text=f"Finding {i}.") for i in range(8)]
+        result, _ = self.run_with(full)
+        self.assertEqual(len(result["findings"]), 8)
 
     def test_over_long_finding_text_is_trimmed_at_a_word_boundary(self):
         long = card("MSFT")
@@ -185,10 +196,20 @@ class AnalystTest(unittest.TestCase):
 
     def test_system_prompt_states_the_output_limits(self):
         prompt = analyst.SYSTEM_PROMPT
-        self.assertIn("1 to 5 findings", prompt)
+        self.assertIn("1 to 8 findings", prompt)
         self.assertIn("600 characters", prompt)
         self.assertIn("at most 5 risks", prompt)
         self.assertIn("at most 5 limitations", prompt)
+        self.assertIn("Write one finding per skill when its data is supplied", prompt)
+        self.assertEqual(analyst.ANALYST_SCHEMA["properties"]["findings"]["maxItems"], 8)
+
+    def test_skill_of_maps_citation_prefixes(self):
+        self.assertEqual(analyst.skill_of("news:MSFT:136789"), "news")
+        self.assertEqual(analyst.skill_of("tool:fundamentals:MSFT"), "fundamentals")
+        self.assertEqual(analyst.skill_of("tool:technicals:MSFT"), "technicals")
+        self.assertEqual(analyst.skill_of("tool:market:MSFT"), "market_context")
+        self.assertIsNone(analyst.skill_of("sec:MSFT:10-K:2025:12"))
+        self.assertIsNone(analyst.skill_of("tool:prices:MSFT"))
 
     def test_invalid_card_then_valid_card_succeeds_with_two_calls(self):
         bad = card("MSFT")
@@ -214,6 +235,79 @@ class AnalystTest(unittest.TestCase):
         self.assertEqual(result["stance"], "AVOID")
         self.assertEqual(result["findings"], [])
         self.assertEqual(llm.calls, [])
+
+
+def news_item(symbol="MSFT"):
+    return {"id": f"news:{symbol}:1", "skill": "news", "text": "Headline. Summary.",
+            "source": {"kind": "news", "publisher": "CNBC", "published": "2025-12-30",
+                       "headline": "Headline", "url": "https://example.com/1"}}
+
+
+def fundamentals_item(symbol="MSFT", has_data=True):
+    metrics = {"revenue_latest": 281724000000.0, "revenue_growth": 0.15} if has_data else {
+        "revenue_latest": None, "revenue_growth": None}
+    return {"id": f"tool:fundamentals:{symbol}", "skill": "fundamentals", "latest_period_end": "2025-06-30",
+            "prior_period_end": "2024-06-30", "filed": "2025-07-30", **metrics,
+            "unavailable": [] if has_data else ["revenue_latest", "revenue_growth"]}
+
+
+def technicals_item(symbol="MSFT"):
+    return {"id": f"tool:technicals:{symbol}", "skill": "technicals", "observation_count": 260, "last_close": 400.0}
+
+
+def market_item(symbol="MSFT"):
+    return {"id": f"tool:market:{symbol}", "skill": "market_context", "sector": "Technology", "beta": 1.1}
+
+
+class CoverageRuleTest(unittest.TestCase):
+    """A skill that had data but no finding is a limitation, never a failed card."""
+
+    def run_card(self, output, evidence, tools):
+        llm = FixtureLLM(lambda role, system, user: output)
+        return analyst.run_analyst(llm, "MSFT", "Microsoft", evidence, tools)
+
+    def card_with_skills(self, skills, limitations=None):
+        citation = {"fundamentals": "doc:MSFT:1", "news": "news:MSFT:1",
+                    "technicals": "tool:technicals:MSFT", "market_context": "tool:market:MSFT"}
+        output = card("MSFT")
+        output["findings"] = [
+            {"skill": skill, "text": "Synthetic finding.", "citations": [citation[skill]]} for skill in skills
+        ]
+        if limitations is not None:
+            output["limitations"] = limitations
+        return output
+
+    def test_unused_skills_with_data_are_listed_and_card_still_succeeds(self):
+        output = self.card_with_skills(["fundamentals"])
+        result = self.run_card(output, evidence_for("MSFT") + [news_item()],
+                               [fundamentals_item(), technicals_item()])
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["limitations"], ["news skill not used", "technicals skill not used", "Synthetic data."])
+
+    def test_skill_without_data_is_not_listed(self):
+        output = self.card_with_skills(["technicals"])
+        result = self.run_card(output, evidence_for("MSFT"), [fundamentals_item(has_data=False), technicals_item()])
+        self.assertEqual(result["limitations"], ["Synthetic data."])
+
+    def test_coverage_limitations_come_first_and_total_is_capped_at_five(self):
+        output = self.card_with_skills(["fundamentals"], limitations=[f"Model limitation {i}." for i in range(5)])
+        result = self.run_card(output, evidence_for("MSFT") + [news_item()],
+                               [fundamentals_item(), technicals_item(), market_item()])
+        self.assertEqual(result["limitations"], [
+            "news skill not used", "technicals skill not used", "market_context skill not used",
+            "Model limitation 0.", "Model limitation 1.",
+        ])
+
+    def test_no_coverage_limitation_when_every_available_skill_is_used(self):
+        output = self.card_with_skills(["fundamentals", "news", "technicals", "market_context"])
+        result = self.run_card(output, evidence_for("MSFT") + [news_item()],
+                               [fundamentals_item(), technicals_item(), market_item()])
+        self.assertEqual(result["limitations"], ["Synthetic data."])
+
+    def test_fundamentals_tool_with_only_none_metrics_is_not_available(self):
+        output = self.card_with_skills(["technicals"])
+        result = self.run_card(output, evidence_for("MSFT"), [fundamentals_item(has_data=False), technicals_item()])
+        self.assertNotIn("fundamentals skill not used", result["limitations"])
 
 
 class EligibilityTest(unittest.TestCase):
@@ -447,10 +541,82 @@ class CriticTest(unittest.TestCase):
         self.rationale = fake_rationale(self.allocation["weights"])
 
     def review_with(self, output, revision_used=False):
+        # Fake outputs get a passing checklist unless the test supplies its own.
+        output = {"checks": passing_checks(), **output}
         llm = FixtureLLM(lambda role, system, user: output)
         result = critic.review(llm, self.cards, self.evidence, self.tools, self.allocation, self.rationale,
                                revision_used)
         return result, llm
+
+    def review_raw(self, output):
+        llm = FixtureLLM(lambda role, system, user: output)
+        return critic.review(llm, self.cards, self.evidence, self.tools, self.allocation, self.rationale, False), llm
+
+    def test_approve_returns_five_checks_in_order_plus_python_constraints_check(self):
+        result, _ = self.review_with({"decision": "APPROVE", "target": None, "feedback": "", "notes": []})
+        names = [check["name"] for check in result["checks"]]
+        self.assertEqual(names, list(critic.CHECK_NAMES) + ["constraints"])
+        self.assertEqual(result["checks"][-1]["result"], "pass")
+        self.assertEqual(result["checks"][-1]["note"], "Weights, cash and limits checked in Python.")
+
+    def test_concern_check_does_not_force_revise(self):
+        checks = passing_checks()
+        checks[3] = {"name": "risk_disclosure", "result": "concern", "note": "Risk wording is vague."}
+        result, _ = self.review_with({"decision": "APPROVE", "target": None, "feedback": "", "notes": [],
+                                      "checks": checks})
+        self.assertEqual(result["decision"], "APPROVE")
+        self.assertEqual(result["checks"][3]["result"], "concern")
+
+    def test_missing_check_name_is_invalid_then_retry_then_error(self):
+        checks = passing_checks()[:4]  # portfolio_fit missing
+        output = {"decision": "APPROVE", "target": None, "feedback": "", "notes": [], "checks": checks}
+        llm = FixtureLLM(lambda role, system, user: output)
+        with self.assertRaises(AgentError) as ctx:
+            critic.review(llm, self.cards, self.evidence, self.tools, self.allocation, self.rationale, False)
+        self.assertEqual(ctx.exception.status, "invalid_review")
+        self.assertEqual(llm.calls, ["critic", "critic"])
+
+    def test_duplicate_check_name_is_invalid(self):
+        checks = passing_checks()
+        checks[4] = {"name": "evidence_support", "result": "pass", "note": "Repeated."}  # portfolio_fit missing
+        with self.assertRaises(AgentError) as ctx:
+            self.review_raw({"decision": "APPROVE", "target": None, "feedback": "", "notes": [], "checks": checks})
+        self.assertEqual(ctx.exception.status, "invalid_review")
+
+    def test_extra_or_unknown_check_name_is_invalid(self):
+        extra = passing_checks() + [{"name": "constraints", "result": "pass", "note": "Model tried to set it."}]
+        unknown = passing_checks()
+        unknown[0] = {"name": "vibes", "result": "pass", "note": "Unknown."}
+        for checks in (extra, unknown):
+            with self.subTest(checks=[c["name"] for c in checks]):
+                with self.assertRaises(AgentError) as ctx:
+                    self.review_raw({"decision": "APPROVE", "target": None, "feedback": "", "notes": [],
+                                     "checks": checks})
+                self.assertEqual(ctx.exception.status, "invalid_review")
+
+    def test_check_result_other_than_pass_or_concern_is_invalid(self):
+        checks = passing_checks()
+        checks[0] = {"name": "evidence_support", "result": "fail", "note": "Not allowed for the model."}
+        with self.assertRaises(AgentError) as ctx:
+            self.review_raw({"decision": "APPROVE", "target": None, "feedback": "", "notes": [], "checks": checks})
+        self.assertEqual(ctx.exception.status, "invalid_review")
+
+    def test_over_long_check_note_is_trimmed(self):
+        checks = passing_checks()
+        checks[1] = {"name": "skill_coverage", "result": "concern", "note": "Coverage note text. " * 40}
+        result, _ = self.review_with({"decision": "APPROVE", "target": None, "feedback": "", "notes": [],
+                                      "checks": checks})
+        note = result["checks"][1]["note"]
+        self.assertLessEqual(len(note), 300)
+        self.assertTrue(note.endswith("…"))
+
+    def test_constraint_reject_records_failed_constraints_check(self):
+        self.allocation["weights"]["MSFT"] = "0.9"
+        result, llm = self.review_raw({"decision": "APPROVE", "target": None, "feedback": "", "notes": []})
+        self.assertEqual(llm.calls, [])
+        self.assertEqual(result["checks"], [{"name": "constraints", "result": "fail",
+                                             "note": result["feedback"]}])
+
 
     def test_constraint_violation_rejects_without_model_call(self):
         self.allocation["weights"]["MSFT"] = "0.9"
@@ -540,8 +706,8 @@ class CriticTest(unittest.TestCase):
             self.review_with({"decision": "APPROVE", "target": None, "feedback": "", "notes": [], "score": 1})
 
     def test_invalid_critic_reply_then_valid_reply_succeeds_with_two_calls(self):
-        bad = {"decision": "APPROVE", "target": None, "feedback": ""}  # notes missing
-        good = {"decision": "APPROVE", "target": None, "feedback": "", "notes": []}
+        bad = {"decision": "APPROVE", "target": None, "feedback": ""}  # notes and checks missing
+        good = {"decision": "APPROVE", "target": None, "feedback": "", "notes": [], "checks": passing_checks()}
         users = []
 
         def responder(role, system, user):
@@ -642,6 +808,71 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(rows["MSFT"]["recommendation"], "BUY")
         self.assertEqual(rows["MSFT"]["reason"], "Research supports this holding.")
         self.assertEqual(rows["JNJ"]["weight"], "0")
+
+    def phase4_state(self):
+        allocation = allocation_for()
+        cards = {}
+        for symbol in INDEX:
+            cards[symbol] = dict(card(symbol), status="success", findings=[
+                {"skill": "news", "text": "Mixed coverage.", "citations": [f"news:{symbol}:1"]},
+                {"skill": "fundamentals", "text": "Growth.", "citations": [f"tool:fundamentals:{symbol}"]},
+            ], limitations=["technicals skill not used"])
+        return {
+            "profile": "moderate", "as_of": AS_OF.isoformat(), "symbols": INDEX,
+            "names": {"MSFT": "Microsoft"},
+            "data_info": {"cutoff": "2025-12-31", "price_window": ["2024-12-31", "2025-12-31"],
+                          "fill_date": "2025-12-31", "benchmark": "SPY", "filings": {}, "news_counts": {},
+                          "availability": "close known at 22:00 UTC"},
+            "cards": cards,
+            "eligibility": {"eligible": INDEX, "excluded": {}},
+            "allocation": allocation,
+            "rationale": fake_rationale(allocation["weights"]),
+            "critic": {"decision": "APPROVE", "target": None, "feedback": "", "notes": [], "checks": passing_checks()},
+            "book": None,
+        }
+
+    def test_report_groups_findings_by_skill_in_skill_order(self):
+        state = self.phase4_state()
+        row = report.build_report(state)["research"][0]
+        self.assertEqual(list(row["findings_by_skill"]), ["fundamentals", "news"])
+        self.assertEqual([f["skill"] for f in row["findings_by_skill"]["news"]], ["news"])
+        self.assertEqual(row["findings_by_skill"]["fundamentals"][0]["citations"], ["tool:fundamentals:MSFT"])
+        self.assertEqual(row["limitations"], ["technicals skill not used"])
+        self.assertEqual(row["status"], "success")
+
+    def test_report_uses_names_sector_data_sources_and_checks(self):
+        data = report.build_report(self.phase4_state())
+        msft = data["research"][0]
+        self.assertEqual(msft["name"], "Microsoft")
+        self.assertEqual(msft["sector"], universe.SECTORS.get("MSFT"))
+        self.assertEqual(data["research"][1]["name"], "JPM")
+        self.assertEqual(data["data_sources"]["benchmark"], "SPY")
+        self.assertEqual(len(data["critic"]["checks"]), 5)
+        self.assertEqual(data["skills"], list(analyst.SKILLS))
+        self.assertEqual(len(data["limitations"]), 4)
+        self.assertIn("Paper portfolio only; not investment advice.", data["limitations"])
+
+    def test_report_for_pre_phase4_state_renders_with_defaults(self):
+        allocation = allocation_for()
+        state = {
+            "profile": "moderate", "as_of": AS_OF.isoformat(), "symbols": INDEX,
+            "cards": {s: {"company": s, "stance": "BUY", "confidence": "medium",
+                          "findings": [{"skill": "fundamentals", "text": "Old.", "citations": [f"doc:{s}:1"]}],
+                          "risks": []} for s in INDEX},
+            "eligibility": {"eligible": INDEX, "excluded": {}},
+            "allocation": allocation,
+            "rationale": fake_rationale(allocation["weights"]),
+            "critic": {"decision": "APPROVE", "target": None, "feedback": ""},
+            "book": None,
+        }
+        data = report.build_report(state)
+        self.assertEqual(data["research"][0]["name"], "MSFT")
+        self.assertEqual(data["research"][0]["limitations"], [])
+        self.assertIsNone(data["research"][0]["status"])
+        self.assertEqual(data["critic"]["notes"], [])
+        self.assertIsNone(data["critic"]["checks"])
+        self.assertIsNone(data["data_sources"])
+        self.assertEqual(list(data["research"][0]["findings_by_skill"]), ["fundamentals"])
 
 
 if __name__ == "__main__":
