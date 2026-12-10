@@ -1,6 +1,10 @@
-"""The fixed Phase 2 company universe and date conventions (FEAT-0003)."""
+"""The fixed v2 company universe (20 companies: the original 10 from FEAT-0003, then 10 more) and date conventions.
 
-SYMBOLS = ["MSFT", "GOOGL", "AMZN", "WMT", "JPM", "JNJ", "XOM", "CAT", "NEE", "LIN"]
+SPY is the market benchmark only (see BENCHMARK); it is not a company in the universe.
+"""
+
+SYMBOLS = ["MSFT", "GOOGL", "AMZN", "WMT", "JPM", "JNJ", "XOM", "CAT", "NEE", "LIN",
+           "AAPL", "META", "HD", "PG", "V", "LLY", "CVX", "UNP", "DUK", "PLD"]
 NAMES = {
     "MSFT": "Microsoft",
     "GOOGL": "Alphabet",
@@ -12,6 +16,16 @@ NAMES = {
     "CAT": "Caterpillar",
     "NEE": "NextEra Energy",
     "LIN": "Linde",
+    "AAPL": "Apple",
+    "META": "Meta Platforms",
+    "HD": "Home Depot",
+    "PG": "Procter & Gamble",
+    "V": "Visa",
+    "LLY": "Eli Lilly",
+    "CVX": "Chevron",
+    "UNP": "Union Pacific",
+    "DUK": "Duke Energy",
+    "PLD": "Prologis",
 }
 SECTORS = {
     "MSFT": "Information Technology",
@@ -24,7 +38,19 @@ SECTORS = {
     "CAT": "Industrials",
     "NEE": "Utilities",
     "LIN": "Materials",
+    "AAPL": "Information Technology",
+    "META": "Communication Services",
+    "HD": "Consumer Discretionary",
+    "PG": "Consumer Staples",
+    "V": "Financials",
+    "LLY": "Health Care",
+    "CVX": "Energy",
+    "UNP": "Industrials",
+    "DUK": "Utilities",
+    "PLD": "Real Estate",
 }
+# Market benchmark for comparisons only, never traded or researched. Stored as Yahoo history, not as a company.
+BENCHMARK = "SPY"
 # The SEC ticker file maps a ticker to whichever entity holds it today. XOM now maps to "ExxonMobil Holdings Corp"
 # (CIK 0002115436), which has no 10-K before the cutoff, so the historical issuer is pinned here.
 CIK_OVERRIDES = {"XOM": "0000034088"}

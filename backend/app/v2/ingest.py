@@ -6,6 +6,7 @@ Live calls are an explicit, owner-authorised action. Re-running creates no dupli
 
     uv run --locked python -m backend.app.v2.ingest [--live] [--symbols MSFT ...] [--embedder litellm|fake]
     uv run --locked python -m backend.app.v2.ingest --live --news [--symbols MSFT ...]   (Finnhub news only, FEAT-0005)
+    uv run --locked python -m backend.app.v2.ingest --live --benchmark   (SPY Yahoo history only, comparison benchmark)
 """
 import argparse
 import json
@@ -34,7 +35,7 @@ def fetch_live(symbols: list[str], fetcher, snaps: SnapshotStore) -> dict[str, s
     """
     tickers_bytes = fetcher.fetch(TICKERS_URL)
     tickers = json.loads(tickers_bytes)
-    end = (date.fromisoformat(universe.FILL_DATE) + timedelta(days=HISTORY_PAD_DAYS)).isoformat()
+    end = history_end()
     failures = {}
     for symbol in symbols:
         errors = _fetch_one(symbol, tickers, tickers_bytes, fetcher, snaps, end)
@@ -43,6 +44,23 @@ def fetch_live(symbols: list[str], fetcher, snaps: SnapshotStore) -> dict[str, s
         if errors:
             failures[symbol] = "; ".join(f"{exc.status}: {exc}" for exc in errors)
     return failures
+
+
+def history_end() -> str:
+    """Yahoo's exclusive end date for every history download: the fill date plus a small pad."""
+    return (date.fromisoformat(universe.FILL_DATE) + timedelta(days=HISTORY_PAD_DAYS)).isoformat()
+
+
+def benchmark_live(snaps: SnapshotStore) -> None:
+    """Save SPY daily history over the same window as the companies. SPY is never a company or traded."""
+    symbol = universe.BENCHMARK
+    end = history_end()
+    history = yahoo.fetch_history(symbol, universe.PRICE_START, end)
+    snaps.save("yahoo", symbol, "history", {"start": universe.PRICE_START, "end": end},
+               json.dumps(history, sort_keys=True).encode(), history["library_version"])
+    rows = history.get("rows", [])
+    print(f"{symbol}: {len(rows)} history rows, first {rows[0]['date'] if rows else 'none'}, "
+          f"last {rows[-1]['date'] if rows else 'none'}")
 
 
 def _fetch_one(symbol: str, tickers: dict, tickers_bytes: bytes, fetcher, snaps: SnapshotStore, end: str) -> list[SourceError]:
@@ -215,9 +233,13 @@ def main(argv=None) -> int:
     parser.add_argument("--symbols", nargs="+", default=universe.SYMBOLS, choices=universe.SYMBOLS)
     parser.add_argument("--embedder", choices=["litellm", "fake"], default="litellm")
     parser.add_argument("--news", action="store_true", help="with --live: save Finnhub company news only (FEAT-0005)")
+    parser.add_argument("--benchmark", action="store_true",
+                        help="with --live: save SPY Yahoo history only (comparison benchmark, not a company)")
     args = parser.parse_args(argv)
     if args.news and not args.live:
         parser.error("--news requires --live")
+    if args.benchmark and not args.live:
+        parser.error("--benchmark requires --live")
 
     settings.load_env()
     url = settings.database_url()
@@ -230,6 +252,13 @@ def main(argv=None) -> int:
 
     key = index_for(args.embedder)
     snaps = SnapshotStore(url)
+    if args.benchmark:
+        try:
+            benchmark_live(snaps)
+        except SourceError as exc:
+            print(f"{universe.BENCHMARK}: fetch failed: {exc.status}: {exc}", file=sys.stderr)
+            return 1
+        return 0
     if args.news:
         finnhub_key = os.environ.get("FINNHUB_API_KEY", "").strip()
         if not finnhub_key:

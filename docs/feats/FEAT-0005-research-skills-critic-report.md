@@ -1,6 +1,6 @@
 # FEAT-0005: Research skills, full Critic and report (Phase 4)
 
-Status: proposed. Owner decisions 2026-12-10: SPY benchmark accepted; author review only, with no Astra round, accepted. News from Finnhub accepted (see the News bullet).
+Status: accepted (owner approved 2026-12-10). Owner decisions 2026-12-10: universe expanded to 20 companies (see the ADR-0001 addendum); SPY benchmark accepted; author review only, with no Astra round, accepted. News from Finnhub accepted (see the News bullet).
 
 Authorization/scope basis: the owner asked on 2026-12-10 to "write the phase 4 spec". Roadmap in the [ADR-0001 addendum](../adrs/ADR-0001-v2-three-agent-stack.md#roadmap-addendum-2026-12-08). Implementation needs owner approval. Per AGENTS.md, Haiku subagents write the code from a lead plan.
 
@@ -17,7 +17,7 @@ After Phase 4:
    - **fundamentals**: revenue, profit, cash flow and growth from SEC company facts;
    - **news**: dated news headlines from late December 2025 (Finnhub), used to judge sentiment;
    - **technicals**: trend and momentum from daily prices;
-   - **market context**: the company compared with the market and the other nine companies.
+   - **market context**: the company compared with the market (SPY) and the other companies.
 2. The Critic returns a **fixed checklist** (pass or concern for each check) in addition to its verdict and notes.
 3. A **Report** screen shows the whole run on one page: the summary, the allocation, the research by skill with clickable citations, the Critic's checklist, excluded companies, data sources and limitations, and the paper book.
 
@@ -53,11 +53,11 @@ In scope:
   
   Tool ID `tool:technicals:<SYM>`. This replaces today's `tool:prices:<SYM>`, which becomes part of it.
 - **Market context.** Python compares each company with:
-  - an equal-weight average of the ten companies;
+  - an equal-weight average of the universe;
   - **SPY** (S&P 500 ETF): one more Yahoo price snapshot for the same window, used only as a benchmark and never traded.
   
   It reports the company's return minus the benchmark's, its beta and correlation to SPY, and its sector (from `SECTORS` in `backend/app/v2/universe.py`). Tool ID `tool:market:<SYM>`.
-- **Point-in-time rules.** The existing rules apply: SEC data is filtered by filing date and prices by the availability proxy. SPY gets the same split check as the ten companies.
+- **Point-in-time rules.** The existing rules apply: SEC data is filtered by filing date and prices by the availability proxy. SPY gets the same split check as the companies.
 
 **Research Analyst.**
 - The prompt gets four short skill sections. Each section names its tool or evidence and says what a finding for that skill must cite.
@@ -66,7 +66,7 @@ In scope:
   - every skill with data must have at least one finding that cites that skill's sources;
   - a skill without data must be named in `limitations`.
   
-  A card that breaks this gets the existing one retry, then becomes a failed card. The digit ban and the citation allowlist stay.
+  Soft rule (owner decision 2026-12-10, after the design review): a missing skill does **not** fail the card. Python adds a limitation such as "news skill not used", and the Critic's `skill_coverage` check flags it. The digit ban and the citation allowlist stay.
 - The 10-K passages (RAG) still serve fundamentals and market-context reasoning. Retrieval is unchanged.
 
 **Critic & Reporter.**
@@ -111,7 +111,7 @@ Excluded:
 - **Fixture mode.** `fixtures/v2/` gains a small Finnhub news sample, a small company-facts sample and an SPY history, so all tests stay offline.
 - **Budget.**
   - Ingest: about 100 Finnhub requests (one per 3-day slice per company, already done) and 1 Yahoo request; no embeddings.
-  - A live run sends about 3k more input tokens per company; the number of calls is unchanged (10 analyst, 1 rationale, 1 critic, plus retries).
+  - A live run sends about 3k more input tokens per company; the number of calls is unchanged (20 analyst, 1 rationale, 1 critic, plus retries).
   - All live calls need owner authorisation.
 - **The digit ban stays:** text from the model contains no digits, and every number on screen comes from Python.
 
@@ -130,7 +130,7 @@ Excluded:
 - **Fixture end to end:** with `data_source = "snapshot"` and the fixture LLM, a run completes with cards covering all four skills, a checklist, approval and a book.
 - **Live (owner-authorised):**
   - `ingest --live --symbols …` snapshots SPY, with no duplicates on a re-run;
-  - one live Haiku run completes with at least 7 companies researched on all four skills (or a stated limitation) and the Critic's checklist.
+  - one live Haiku run completes with at least 14 companies researched on all four skills (or a stated limitation) and the Critic's checklist.
 - All existing tests pass. Frontend build and prettier pass. The owner checks the Report tab in the browser.
 
 ## Verification route

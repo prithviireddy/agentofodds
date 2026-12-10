@@ -110,6 +110,8 @@ Stock splits (WMT in February 2024, GOOGL and AMZN in 2022) must be avoided by t
 5. Phase 6: final UI pass.
 6. Phase 7: monitoring with charts.
 
+**Companies expanded to 20 (2026-12-10).** The owner added 10 more, so all 11 sectors are covered: AAPL (Apple), META (Meta Platforms), HD (Home Depot), PG (Procter & Gamble), V (Visa), LLY (Eli Lilly), CVX (Chevron), UNP (Union Pacific), DUK (Duke Energy), PLD (Prologis, Real Estate). SPY is downloaded as a market benchmark only; it is never traded. A live run now makes 20 research calls.
+
 **Other decisions.**
 - **UI polish after every phase.** Each phase ends with a small UI pass so the demo always looks presentable.
 - **Google OAuth login is Phase 3.** The owner first deferred login, then added it.
