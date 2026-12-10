@@ -1,0 +1,6 @@
+[
+  {"category": "company", "datetime": 1765411200, "headline": "Synthetic headline one", "id": 1001, "image": "", "related": "MSFT", "source": "Synthetic", "summary": "Synthetic summary one.", "url": "https://example.com/news/1001"},
+  {"category": "company", "datetime": 1766275200, "headline": "Synthetic headline two", "id": 1002, "image": "", "related": "MSFT", "source": "Synthetic", "summary": "Synthetic summary two.", "url": "https://example.com/news/1002"},
+  {"category": "company", "datetime": 1766275200, "headline": "Synthetic headline two", "id": 1002, "image": "", "related": "MSFT", "source": "Synthetic", "summary": "Synthetic summary two.", "url": "https://example.com/news/1002"},
+  {"category": "company", "datetime": 1767225540, "headline": "Synthetic headline three", "id": 1003, "image": "", "related": "MSFT", "source": "Synthetic", "summary": "Synthetic summary three.", "url": "https://example.com/news/1003"}
+]

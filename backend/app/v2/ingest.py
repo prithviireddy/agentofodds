@@ -5,12 +5,13 @@ stores every raw response as a snapshot, then embeds new 10-K passages and the t
 Live calls are an explicit, owner-authorised action. Re-running creates no duplicate rows.
 
     uv run --locked python -m backend.app.v2.ingest [--live] [--symbols MSFT ...] [--embedder litellm|fake]
+    uv run --locked python -m backend.app.v2.ingest --live --news [--symbols MSFT ...]   (Finnhub news only, FEAT-0005)
 """
 import argparse
 import json
 import os
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import psycopg
 
@@ -19,10 +20,11 @@ from backend.app.llm.port import LLMError
 from backend.app.v2 import db, settings, snapshot_data, universe
 from backend.app.v2.passages import PassageStore, chunk_words
 from backend.app.v2.snapshots import SnapshotStore
-from backend.app.v2.sources import SourceError, sec, yahoo
+from backend.app.v2.sources import SourceError, finnhub, sec, yahoo
 
 TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 HISTORY_PAD_DAYS = 7  # Yahoo's end date is exclusive; this keeps the fill session inside the download
+NEWS_FROM = "2025-12-01"  # Finnhub keeps about one year; December 2025 is saved before it rolls off
 
 
 def fetch_live(symbols: list[str], fetcher, snaps: SnapshotStore) -> dict[str, str]:
@@ -93,6 +95,30 @@ def _fetch_sec(symbol: str, tickers: dict, tickers_bytes: bytes, fetcher, snaps:
 
     facts_url = f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
     snaps.save("sec", symbol, "companyfacts", {"url": facts_url, "cik": cik}, fetcher.fetch(facts_url))
+
+
+def news_live(symbols: list[str], key: str, snaps: SnapshotStore) -> dict[str, str]:
+    """Save raw Finnhub company news for NEWS_FROM..research cutoff date. Returns {symbol: failure}.
+
+    The stored payload leaves out fetched_at, so re-running with the same articles hashes to the same snapshot.
+    """
+    end = universe.CUTOFF[:10]
+    failures = {}
+    for symbol in symbols:
+        try:
+            payload = finnhub.fetch_company_news(symbol, NEWS_FROM, end, key=key)
+        except SourceError as exc:
+            print(f"{symbol}: fetch failed: {exc.status}: {exc}")
+            failures[symbol] = f"{exc.status}: {exc}"
+            continue
+        stored = {name: value for name, value in payload.items() if name != "fetched_at"}
+        snaps.save("finnhub", symbol, "company_news", {"from": NEWS_FROM, "to": end},
+                   json.dumps(stored, sort_keys=True).encode())
+        days = sorted(datetime.fromtimestamp(a["datetime"], tz=timezone.utc).date().isoformat()
+                      for a in payload["articles"])
+        oldest, newest = (days[0], days[-1]) if days else ("none", "none")
+        print(f"{symbol}: {len(days)} news articles, oldest {oldest}, newest {newest}")
+    return failures
 
 
 def passage_rows(symbol: str, filing: dict, sections: list[dict]) -> list[dict]:
@@ -188,19 +214,32 @@ def main(argv=None) -> int:
     parser.add_argument("--live", action="store_true", help="call SEC and Yahoo, then embed (explicit live action)")
     parser.add_argument("--symbols", nargs="+", default=universe.SYMBOLS, choices=universe.SYMBOLS)
     parser.add_argument("--embedder", choices=["litellm", "fake"], default="litellm")
+    parser.add_argument("--news", action="store_true", help="with --live: save Finnhub company news only (FEAT-0005)")
     args = parser.parse_args(argv)
+    if args.news and not args.live:
+        parser.error("--news requires --live")
 
     settings.load_env()
     url = settings.database_url()
     if url is None:
         print("AOO_DATABASE_URL is not set. Add it to .env (see .env.example).", file=sys.stderr)
         return 2
-    if db.current_revision(url) != "0002":
+    if db.current_revision(url) != "0003":
         print("The v2 database is not migrated. Run: uv run --locked alembic upgrade head", file=sys.stderr)
         return 2
 
     key = index_for(args.embedder)
     snaps = SnapshotStore(url)
+    if args.news:
+        finnhub_key = os.environ.get("FINNHUB_API_KEY", "").strip()
+        if not finnhub_key:
+            print("FINNHUB_API_KEY is not set. Add it to .env (see .env.example).", file=sys.stderr)
+            return 2
+        failures = news_live(args.symbols, finnhub_key, snaps)
+        if failures:
+            print(f"Companies with news failures (not retried): {', '.join(sorted(failures))}")
+            return 1
+        return 0
     if not args.live:
         report(url, key, args.symbols)
         return 0

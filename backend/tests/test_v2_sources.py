@@ -8,11 +8,12 @@ from pathlib import Path
 from unittest import mock
 from urllib.error import HTTPError
 
+import httpx
 import pandas as pd
 
 from backend.app.v2 import ingest, universe
 from backend.app.v2.sources import SourceError
-from backend.app.v2.sources import sec, yahoo
+from backend.app.v2.sources import finnhub, sec, yahoo
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "v2"
 
@@ -400,6 +401,123 @@ class YahooTests(unittest.TestCase):
         with self.assertRaises(SourceError) as ctx:
             yahoo.as_traded_close(payload, "2026-01-03")
         self.assertEqual(ctx.exception.status, "no_fill_price")
+
+
+class FakeHttpResponse:
+    def __init__(self, status_code=200, body=None, json_error=False):
+        self.status_code = status_code
+        self.body = body
+        self.json_error = json_error
+
+    def json(self):
+        if self.json_error:
+            raise ValueError("not json")
+        return self.body
+
+
+class FakeFinnhubClient:
+    """Returns the same response for every call and records the parameters and headers of each call."""
+
+    def __init__(self, response=None, error=None):
+        self.response = response
+        self.error = error
+        self.calls = []
+        self.closed = False
+
+    def get(self, url, params=None, headers=None):
+        self.calls.append((url, params, headers))
+        if self.error is not None:
+            raise self.error
+        return self.response
+
+    def close(self):
+        self.closed = True
+
+
+def finnhub_items():
+    return load("finnhub_news_sample.json")
+
+
+class FinnhubTests(unittest.TestCase):
+    def fetch(self, client, sleep=None, start="2025-12-01", end="2025-12-31"):
+        sleeps = [] if sleep is None else sleep
+        return finnhub.fetch_company_news("MSFT", start, end, key="test-key", client=client,
+                                          sleep=sleeps.append, clock=lambda: 0.0)
+
+    def test_december_is_split_into_three_day_slices_and_sleeps_between_calls(self):
+        client = FakeFinnhubClient(FakeHttpResponse(200, []))
+        sleeps = []
+        self.fetch(client, sleep=sleeps)
+        windows = [(params["from"], params["to"]) for _, params, _ in client.calls]
+        self.assertEqual(len(windows), 11)
+        self.assertEqual(windows[0], ("2025-12-01", "2025-12-03"))
+        self.assertEqual(windows[-1], ("2025-12-31", "2025-12-31"))
+        self.assertEqual(len(sleeps), 10)  # no wait before the first call; clock is frozen at 0.0 so each later call waits
+        for url, params, headers in client.calls:
+            self.assertEqual(url, "https://finnhub.io/api/v1/company-news")
+            self.assertEqual(headers, {"X-Finnhub-Token": "test-key"})
+            self.assertEqual(params["symbol"], "MSFT")
+
+    def test_repeated_items_are_deduped_by_id_and_sorted_oldest_first(self):
+        items = finnhub_items()
+        client = FakeFinnhubClient(FakeHttpResponse(200, list(reversed(items))))
+        payload = self.fetch(client)
+        self.assertEqual([a["id"] for a in payload["articles"]], [1001, 1002, 1003])
+        self.assertEqual(payload["symbol"], "MSFT")
+        self.assertEqual((payload["from"], payload["to"]), ("2025-12-01", "2025-12-31"))
+        self.assertIn("fetched_at", payload)
+        self.assertEqual(json.loads(json.dumps(payload)), payload)
+
+    def test_truncated_slice_is_an_error_not_a_partial_result(self):
+        items = [{"id": n, "datetime": 1765411200 + n} for n in range(finnhub.ITEM_CAP)]
+        with self.assertRaises(SourceError) as ctx:
+            self.fetch(FakeFinnhubClient(FakeHttpResponse(200, items)))
+        self.assertEqual(ctx.exception.status, "truncated")
+
+    def test_http_network_and_json_errors_are_mapped(self):
+        with self.assertRaises(SourceError) as ctx:
+            self.fetch(FakeFinnhubClient(FakeHttpResponse(429, [])))
+        self.assertEqual(ctx.exception.status, "http_error")
+        self.assertIn("429", str(ctx.exception))
+        with self.assertRaises(SourceError) as ctx:
+            self.fetch(FakeFinnhubClient(error=httpx.ConnectError("refused")))
+        self.assertEqual(ctx.exception.status, "network_error")
+        with self.assertRaises(SourceError) as ctx:
+            self.fetch(FakeFinnhubClient(FakeHttpResponse(200, json_error=True)))
+        self.assertEqual(ctx.exception.status, "failed_validation")
+        with self.assertRaises(SourceError) as ctx:
+            self.fetch(FakeFinnhubClient(FakeHttpResponse(200, {"error": "bad"})))
+        self.assertEqual(ctx.exception.status, "failed_validation")
+
+    def test_missing_key_and_bad_symbol_are_rejected_before_any_call(self):
+        client = FakeFinnhubClient(FakeHttpResponse(200, []))
+        with self.assertRaises(SourceError) as ctx:
+            finnhub.fetch_company_news("MSFT", "2025-12-01", "2025-12-31", key=" ", client=client)
+        self.assertEqual(ctx.exception.status, "config_error")
+        with self.assertRaises(SourceError) as ctx:
+            finnhub.fetch_company_news("../x", "2025-12-01", "2025-12-31", key="k", client=client)
+        self.assertEqual(ctx.exception.status, "failed_validation")
+        self.assertEqual(client.calls, [])
+
+    def test_articles_until_keeps_utc_dates_on_or_before_cutoff(self):
+        payload = self.fetch(FakeFinnhubClient(FakeHttpResponse(200, finnhub_items())))  # fixture has one duplicate
+        kept = finnhub.articles_until(payload, "2025-12-21")
+        self.assertEqual([a["id"] for a in kept["articles"]], [1001, 1002])
+        self.assertEqual(kept["symbol"], "MSFT")
+        self.assertEqual(len(payload["articles"]), 3)  # the input is not modified
+        self.assertEqual(len(finnhub.articles_until(payload, "2025-12-31")["articles"]), 3)
+        self.assertEqual(finnhub.articles_until(payload, "2025-12-10")["articles"], [])
+
+    def test_news_snapshot_payload_is_stable_across_runs(self):
+        items = finnhub_items()
+        snaps = FakeSnapshots()
+        clients = [FakeFinnhubClient(FakeHttpResponse(200, items)) for _ in range(2)]
+        for client in clients:
+            payload = finnhub.fetch_company_news("MSFT", "2025-12-01", "2025-12-31", key="k", client=client,
+                                                 sleep=lambda s: None, clock=lambda: 0.0)
+            stored = {name: value for name, value in payload.items() if name != "fetched_at"}
+            snaps.save("finnhub", "MSFT", "company_news", {}, json.dumps(stored, sort_keys=True).encode())
+        self.assertEqual(snaps.saved[0][4], snaps.saved[1][4])
 
 
 if __name__ == "__main__":

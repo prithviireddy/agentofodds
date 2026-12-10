@@ -120,6 +120,7 @@ Stock splits (WMT in February 2024, GOOGL and AMZN in 2022) must be avoided by t
   - Open item: Google's redirect rules may require `localhost` instead of `127.0.0.1`. Confirm this when creating the OAuth client.
   - Review bar: this is security-sensitive code, so it gets a stricter review than the rest.
 - **Report on screen only.** No PDF export.
+- **News source (2026-12-10).** Finnhub company news, with a free key, for both Phase 4 research (articles up to the cutoff) and Phase 7 monitoring (articles after the purchase date). Yahoo news is current-only and is not used. See [FEAT-0005](../feats/FEAT-0005-research-skills-critic-report.md).
 - **Monitoring includes charts.** Value over time and comparison with an equal-weight baseline. A React charting library is added in Phase 7; candidate Recharts, with React 19 compatibility to be checked when it is added.
 - Admin console, speech and live trading stay deferred.
 
