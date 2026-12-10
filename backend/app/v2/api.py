@@ -2,6 +2,7 @@
 from pathlib import Path
 from urllib.parse import urlparse
 
+import httpx
 from authlib.integrations.starlette_client import OAuthError
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -110,7 +111,10 @@ def create_app(service, auth: AuthSettings, oauth_client=None, dist_dir: Path | 
     async def login(request: Request):
         if oauth_client is None:
             return _login_not_configured()
-        return await oauth_client.authorize_redirect(request, auth.public_url + "/auth/callback")
+        try:
+            return await oauth_client.authorize_redirect(request, auth.public_url + "/auth/callback")
+        except httpx.HTTPError:
+            return _error(502, "login_unavailable", "Could not reach Google. Check the network and try again.")
 
     @app.get("/auth/callback")
     async def callback(request: Request):
@@ -122,6 +126,9 @@ def create_app(service, auth: AuthSettings, oauth_client=None, dist_dir: Path | 
             token = await oauth_client.authorize_access_token(request)
         except OAuthError:
             return _error(400, "login_failed", "Google sign-in could not be completed. Start again.")
+        except Exception:  # httpx errors (network) and malformed token responses; the user restarts login
+            request.session.clear()
+            return RedirectResponse("/v2/?login_error=failed", status_code=302)
         info = token["userinfo"]
         email = info.get("email") or ""
         if not info.get("email_verified") or not email or not email_allowed(email, auth.allowed_emails):

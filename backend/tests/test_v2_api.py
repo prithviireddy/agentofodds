@@ -1,9 +1,11 @@
 """Tests for the v2 HTTP API and Google sign-in. Offline tests use InMemorySaver, MemoryStore and a stubbed OAuth client; one test uses the test database."""
+import asyncio
 import json
 import os
 import unittest
 import unittest.mock
 
+import httpx
 import psycopg
 from authlib.integrations.starlette_client import OAuthError
 from fastapi.responses import RedirectResponse
@@ -233,6 +235,25 @@ class MemoryApiTests(unittest.TestCase):
         self.assertEqual(response.headers["location"], "https://accounts.google.com/fake")
         self.assertEqual(self.fake.redirect_uri, BASE_URL + "/auth/callback")
 
+    def test_login_when_google_is_unreachable_is_502(self):
+        async def unreachable(request, redirect_uri):
+            raise httpx.ConnectError("connection reset")
+
+        self.fake.authorize_redirect = unreachable
+        response = self.client.get("/auth/login", follow_redirects=False)
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.json()["error"]["status"], "login_unavailable")
+
+    def test_callback_network_failure_redirects_with_failed_and_no_session(self):
+        async def unreachable(request):
+            raise httpx.ConnectError("connection reset")
+
+        self.fake.authorize_access_token = unreachable
+        response = self.client.get("/auth/callback?code=x&state=y", follow_redirects=False)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["location"], "/v2/?login_error=failed")
+        self.assertEqual(self.client.get("/api/v2/me").status_code, 401)
+
     def test_health_reports_whether_login_is_configured(self):
         self.assertTrue(self.client.get("/api/v2/health").json()["login_configured"])
         unconfigured = AuthSettings(public_url=BASE_URL, session_secret="s", client_id=None, client_secret=None,
@@ -295,6 +316,15 @@ class AuthSettingsTests(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ, {"AOO_SESSION_SECRET": ""}, clear=True):
             with self.assertRaises(ValueError):
                 auth_settings_from_env()
+
+    def test_google_client_uses_static_metadata_without_discovery(self):
+        # No discovery URL is set, so Authlib never fetches it; the static metadata is read without a network call.
+        client = make_oauth_client(AUTH)
+        self.assertIsNone(client._server_metadata_url)
+        metadata = asyncio.run(client.load_server_metadata())
+        self.assertEqual(metadata["issuer"], "https://accounts.google.com")
+        self.assertEqual(metadata["jwks_uri"], "https://www.googleapis.com/oauth2/v3/certs")
+        self.assertEqual(client.authorize_url, "https://accounts.google.com/o/oauth2/v2/auth")
 
     def test_missing_google_config_disables_login(self):
         with unittest.mock.patch.dict(os.environ, {"AOO_SESSION_SECRET": "s3cret"}, clear=True):

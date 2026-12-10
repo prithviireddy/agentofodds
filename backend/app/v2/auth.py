@@ -4,7 +4,12 @@ from dataclasses import dataclass
 
 from authlib.integrations.starlette_client import OAuth
 
-GOOGLE_METADATA_URL = "https://accounts.google.com/.well-known/openid-configuration"
+# Google endpoints are static, not fetched from discovery: accounts.google.com is unreachable from some networks.
+GOOGLE_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"  # opened by the user's browser only
+GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
+GOOGLE_JWKS_URI = "https://www.googleapis.com/oauth2/v3/certs"
+GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
+GOOGLE_ISSUER = "https://accounts.google.com"
 
 
 @dataclass(frozen=True)
@@ -50,7 +55,11 @@ def make_oauth_client(settings: AuthSettings):
         "google",
         client_id=settings.client_id,
         client_secret=settings.client_secret,
-        server_metadata_url=GOOGLE_METADATA_URL,
+        authorize_url=GOOGLE_AUTHORIZE_URL,
+        access_token_url=GOOGLE_TOKEN_URL,
+        jwks_uri=GOOGLE_JWKS_URI,
+        userinfo_endpoint=GOOGLE_USERINFO_URL,
+        issuer=GOOGLE_ISSUER,
         client_kwargs={"scope": "openid email profile", "code_challenge_method": "S256"},
     )
     return oauth.google

@@ -1,6 +1,6 @@
 # FEAT-0004: Google login (Phase 3)
 
-Status: implemented (live Google sign-in by owner pending)
+Status: implemented (owner signed in live 2026-12-10; second-account check pending)
 
 Authorization/scope basis: the owner added Google OAuth login as Phase 3 on 2026-12-08 and asked for this spec on 2026-12-09. Roadmap in the [ADR-0001 addendum](../adrs/ADR-0001-v2-three-agent-stack.md#roadmap-addendum-2026-12-08). Implementation needs owner approval. Per AGENTS.md, Haiku subagents write the code from a lead plan.
 
@@ -134,4 +134,6 @@ All offline unless marked live; Google's token exchange is stubbed in tests.
 
 **Also noted.** A request that is both unsigned and malformed gets 422 before 401. The Vite dev server isn't supported for v2.
 
-**Pending.** The owner's Google Cloud client and live browser sign-in with two accounts.
+**Live fix (2026-12-10).** The first live sign-in returned 500: HTTPS connections from this WSL machine to `accounts.google.com` are reset by the network, so Authlib's discovery fetch failed. A Haiku agent switched to static Google endpoints (token, JWKS and userinfo hosts are reachable; only the browser opens `accounts.google.com`). Network errors now give 502 `login_unavailable` at login and the `failed` redirect at callback. 35 API tests OK. The owner then signed in live (callback 302, `/api/v2/me` 200).
+
+**Pending.** The second-account check: a run made by one account must be invisible to another.
