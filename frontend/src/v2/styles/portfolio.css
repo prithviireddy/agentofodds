@@ -1,0 +1,124 @@
+/* Portfolio page. Tokens and shared components live in base.css. */
+
+/* Holdings, risk and book tables: the wrapper scrolls sideways at narrow widths. */
+.portfolio-table {
+  margin-top: var(--space-3);
+  max-width: 100%;
+}
+
+/* Risk table: the company column stays visible while the numeric columns scroll sideways. */
+.risk-table .data-table th:first-child,
+.risk-table .data-table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--parchment);
+}
+
+.portfolio-table .data-table {
+  min-width: 480px;
+}
+
+.portfolio-table .data-table th,
+.portfolio-table .data-table td {
+  white-space: nowrap;
+}
+
+/* The reason text may wrap; it is the one long cell. */
+.portfolio-table .data-table td.reason {
+  white-space: normal;
+  min-width: 220px;
+}
+
+.symbol {
+  display: block;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+
+.company-name {
+  display: block;
+  font-size: 14px;
+  letter-spacing: -0.224px;
+}
+
+.holdings-note {
+  margin-top: var(--space-3);
+}
+
+.book-date {
+  margin-bottom: var(--space-2);
+}
+
+.book-date .btn-link {
+  min-height: 0;
+  font-size: inherit;
+  letter-spacing: inherit;
+  vertical-align: baseline;
+}
+
+/* Stat values on the dark hero: keep long limit text inside its column. */
+.tile-dark .stat-value {
+  font-size: 24px;
+}
+
+/* Holdings as a stacked list on narrow screens; the table is used above 640px. */
+.holdings-stack {
+  display: none;
+  list-style: none;
+  padding: 0;
+  margin: var(--space-3) 0 0;
+}
+
+.holding-item {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--hairline);
+  min-width: 0;
+}
+
+.holding-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.holding-head .symbol {
+  display: inline;
+}
+
+.holding-name {
+  font-size: 14px;
+  letter-spacing: -0.224px;
+}
+
+.holding-figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  font-size: 14px;
+  letter-spacing: -0.224px;
+  font-variant-numeric: tabular-nums;
+}
+
+.holding-reason {
+  font-size: 14px;
+  line-height: 1.43;
+  letter-spacing: -0.224px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .holdings-table {
+    display: none;
+  }
+
+  .holdings-stack {
+    display: block;
+  }
+}

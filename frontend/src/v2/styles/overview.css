@@ -1,0 +1,281 @@
+/* Overview page. Shared tokens, tiles, buttons, stats and the allocation bar live in base.css. */
+
+.ov-chooser {
+  display: grid;
+  gap: var(--space-5);
+  margin-top: var(--space-5);
+}
+
+.ov-profiles {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.ov-profiles:disabled {
+  opacity: 0.6;
+}
+
+.ov-legend {
+  padding: 0;
+  margin-bottom: var(--space-3);
+  font-size: 14px;
+  line-height: 1.43;
+  letter-spacing: -0.224px;
+  color: var(--muted);
+}
+
+.ov-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.ov-option {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: var(--space-5) 48px var(--space-5) var(--space-5);
+  border: 2px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  background: var(--canvas);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.ov-option.is-selected {
+  border-color: var(--blue);
+}
+
+.ov-option:has(input:focus-visible) {
+  outline: 2px solid var(--blue-focus);
+  outline-offset: 2px;
+}
+
+.ov-option input {
+  position: absolute;
+  top: var(--space-5);
+  right: var(--space-5);
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--blue);
+}
+
+.ov-option-name {
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.19;
+}
+
+.ov-option-blurb {
+  font-size: 14px;
+  line-height: 1.43;
+  letter-spacing: -0.224px;
+  color: var(--muted);
+}
+
+.ov-option-limits {
+  font-size: 14px;
+  line-height: 1.43;
+  letter-spacing: -0.224px;
+  color: var(--ink-80);
+}
+
+.ov-chooser.is-compact .ov-option {
+  padding: var(--space-4) 44px var(--space-4) var(--space-4);
+}
+
+.ov-chooser-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+}
+
+.ov-busy {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.43;
+  letter-spacing: -0.224px;
+  color: var(--muted);
+}
+
+.ov-progress {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-6) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ov-step {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4) 0 0;
+  border-top: 2px solid var(--hairline);
+}
+
+.ov-step.step-done {
+  border-top-color: var(--ink);
+}
+
+.ov-step.step-current {
+  border-top-color: var(--ink);
+  border-top-style: dashed;
+}
+
+.ov-step.step-failed {
+  border-top-color: var(--bad);
+}
+
+.ov-step-num {
+  font-size: 14px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ov-step-name {
+  font-size: 17px;
+  line-height: 1.47;
+  letter-spacing: -0.374px;
+  color: var(--ink);
+}
+
+.ov-step-state {
+  font-size: 14px;
+  line-height: 1.43;
+  color: var(--muted);
+}
+
+.ov-step.step-failed .ov-step-state {
+  color: var(--bad);
+}
+
+.ov-dark-title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.14;
+  letter-spacing: -0.2px;
+  color: var(--ink);
+}
+
+.ov-dark-text {
+  margin: var(--space-3) 0 0;
+  font-size: 17px;
+  line-height: 1.47;
+  letter-spacing: -0.374px;
+  color: var(--ink-80);
+}
+
+.ov-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-4);
+  margin-top: var(--space-5);
+}
+
+.ov-block {
+  margin-top: var(--space-6);
+}
+
+.ov-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-7);
+}
+
+.ov-two-col > section {
+  min-width: 0;
+}
+
+.ov-summary {
+  margin: var(--space-3) 0 0;
+  font-size: 17px;
+  line-height: 1.47;
+  letter-spacing: -0.374px;
+  color: var(--ink);
+}
+
+.ov-list {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ov-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--hairline);
+  font-size: 17px;
+  line-height: 1.47;
+  letter-spacing: -0.374px;
+  color: var(--ink);
+}
+
+@media (max-width: 833px) {
+  .ov-options,
+  .ov-progress,
+  .ov-two-col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ov-two-col {
+    gap: var(--space-6);
+  }
+
+  .ov-progress {
+    gap: 0;
+  }
+
+  .ov-step {
+    grid-template-columns: auto 1fr;
+    column-gap: var(--space-3);
+    align-items: baseline;
+    padding-bottom: var(--space-3);
+  }
+
+  .ov-step-state {
+    grid-column: 2;
+  }
+}
+
+/* Narrow screens: the five steps become a compact list, one line per step, with hairline separators. */
+@media (max-width: 640px) {
+  .ov-progress {
+    display: block;
+    gap: 0;
+    margin-top: var(--space-5);
+  }
+
+  .ov-progress > .ov-step {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--hairline);
+  }
+
+  .ov-progress > .ov-step:last-child {
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .ov-progress > .ov-step .ov-step-name {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .ov-progress > .ov-step .ov-step-state {
+    margin-left: auto;
+    text-align: right;
+    grid-column: auto;
+  }
+}

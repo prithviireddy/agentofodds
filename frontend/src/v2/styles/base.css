@@ -1,0 +1,931 @@
+/* Agent of Odds v2: tokens, reset, type scale, tiles, shell, buttons, tables and shared components.
+   Source of truth for the visual system: frontend/DESIGN.md. */
+
+:root {
+  /* Interactive colour only: links, pills, selected states, focus. */
+  --blue: #0066cc;
+  --blue-focus: #0071e3;
+  --blue-on-dark: #2997ff;
+
+  /* Text. --ink-48 is for disabled borders and planned strokes only, never body text. */
+  --ink: #1d1d1f;
+  --ink-80: #333333;
+  --ink-48: #7a7a7a;
+  --muted: #6e6e73;
+
+  /* Surfaces. */
+  --canvas: #ffffff;
+  --parchment: #f5f5f7;
+  --pearl: #fafafc;
+  --tile: #272729;
+  --tile-2: #2a2a2c;
+  --black: #000000;
+  --on-dark: #ffffff;
+  --on-dark-muted: #cccccc;
+
+  /* Lines. */
+  --hairline: #e0e0e0;
+  --hairline-soft: rgba(0, 0, 0, 0.08);
+  --rule-dark: rgba(255, 255, 255, 0.16);
+
+  /* Status: always shown with text as well as colour. */
+  --good: #1a7f37;
+  --warn: #b25000;
+  --bad: #c9252c;
+
+  --font:
+    system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Text",
+    "Helvetica Neue", Helvetica, Arial, sans-serif;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 17px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 80px;
+
+  --radius-sm: 8px;
+  --radius-md: 11px;
+  --radius-lg: 18px;
+  --radius-pill: 9999px;
+
+  --nav-h: 44px;
+}
+
+/* ---------- Reset ---------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-padding-top: 110px;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font);
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1.47;
+  letter-spacing: -0.374px;
+  color: var(--ink);
+  background: var(--canvas);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+figure {
+  margin: 0;
+}
+
+ul,
+ol {
+  padding-left: 20px;
+}
+
+a {
+  color: var(--blue);
+}
+
+img,
+svg {
+  max-width: 100%;
+  display: block;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+/* ---------- Type scale ---------- */
+
+h1,
+.page-header h1 {
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.28px;
+}
+
+.hero {
+  font-size: 56px;
+  font-weight: 600;
+  line-height: 1.07;
+  letter-spacing: -0.28px;
+}
+
+h2,
+.section-title {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.14;
+  letter-spacing: -0.2px;
+}
+
+/* Section heads in tiles: left aligned, same inner edge as the content below, 32px clear of it. */
+.tile h2 {
+  text-align: left;
+  margin-bottom: var(--space-6);
+}
+
+h3 {
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.19;
+  letter-spacing: -0.2px;
+}
+
+.lead,
+.tagline {
+  font-size: 21px;
+  font-weight: 400;
+  line-height: 1.19;
+  letter-spacing: 0;
+  color: var(--ink-80);
+}
+
+.caption,
+.meta,
+.stat-label,
+.stat-note {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.43;
+  letter-spacing: -0.224px;
+}
+
+.fine {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.33;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- Tiles: full-bleed sections; the colour change is the divider ---------- */
+
+.tile {
+  padding: var(--space-8) var(--space-5);
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+.tile-white {
+  background: var(--canvas);
+}
+
+.tile-parchment {
+  background: var(--parchment);
+}
+
+.tile-dark {
+  background: var(--tile);
+  /* Re-point the tokens so every component reads correctly on dark. */
+  --ink: var(--on-dark);
+  --ink-80: var(--on-dark-muted);
+  --muted: var(--on-dark-muted);
+  --hairline: var(--rule-dark);
+  color: var(--on-dark);
+}
+
+/* One 1200px container per tile, so every tile on a page shares the same left content edge. */
+.tile-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+/* Narrow reading width: capped at 980px, still left-aligned inside the 1200px container. */
+.tile-body.is-narrow {
+  max-width: 980px;
+  margin-left: 0;
+}
+
+.page-notice {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-5) 0;
+}
+
+.section {
+  margin-bottom: var(--space-7);
+}
+
+.prose {
+  font-size: 17px;
+  line-height: 1.47;
+  margin-top: var(--space-3);
+}
+
+.status {
+  padding: var(--space-5);
+  color: var(--muted);
+}
+
+/* ---------- Global nav (black, 44px) ---------- */
+
+.global-nav {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--black);
+  color: var(--on-dark);
+  min-height: var(--nav-h);
+}
+
+.nav-inner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  max-width: 1200px;
+  height: var(--nav-h);
+  margin: 0 auto;
+  padding: 0 var(--space-5);
+}
+
+.nav-brand {
+  color: var(--on-dark);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.374px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.nav-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--on-dark-muted);
+  font-size: 14px;
+  letter-spacing: -0.224px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.nav-links a:hover,
+.nav-links a[aria-current="page"] {
+  color: var(--on-dark);
+}
+
+.nav-util {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.nav-user {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--on-dark-muted);
+  font-size: 14px;
+  letter-spacing: -0.224px;
+}
+
+.nav-signin {
+  color: var(--blue-on-dark);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+/* ---------- Frosted sub-nav (sticky under the global nav) ---------- */
+
+.sub-nav {
+  position: sticky;
+  top: var(--nav-h);
+  z-index: 10;
+  height: 52px;
+  background: rgba(245, 245, 247, 0.8);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--hairline-soft);
+}
+
+.sub-nav-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  max-width: 1200px;
+  height: 100%;
+  margin: 0 auto;
+  padding: 0 var(--space-5);
+  color: var(--ink);
+  font-size: 14px;
+  letter-spacing: -0.224px;
+}
+
+.sub-nav-inner .btn {
+  min-height: 36px;
+}
+
+/* ---------- Footer (parchment) ---------- */
+
+.site-footer {
+  background: var(--parchment);
+  color: var(--muted);
+  padding: var(--space-7) var(--space-5);
+  font-size: 14px;
+  letter-spacing: -0.224px;
+}
+
+.footer-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.footer-inner p + p {
+  margin-top: var(--space-2);
+}
+
+/* ---------- Skip link ---------- */
+
+.skip-link {
+  position: absolute;
+  left: var(--space-3);
+  top: -100px;
+  z-index: 100;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--canvas);
+  color: var(--ink);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  top: var(--space-3);
+}
+
+/* ---------- Focus ---------- */
+
+:focus-visible {
+  outline: 2px solid var(--blue-focus);
+  outline-offset: 2px;
+}
+
+.tile-dark :focus-visible,
+.global-nav :focus-visible {
+  outline-color: var(--blue-on-dark);
+}
+
+/* ---------- Buttons ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-5);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font-size: 17px;
+  font-weight: 400;
+  letter-spacing: -0.374px;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.btn:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.btn-primary {
+  background: var(--blue);
+  color: #ffffff;
+}
+
+.btn-primary:hover {
+  background: var(--blue-focus);
+}
+
+.btn-secondary {
+  background: transparent;
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+.btn-secondary:hover {
+  background: rgba(0, 102, 204, 0.06);
+}
+
+/* On a dark tile the secondary pill switches to the on-dark blue. */
+.tile-dark .btn-secondary {
+  border-color: var(--blue-on-dark);
+  color: var(--blue-on-dark);
+}
+
+.tile-dark .btn-secondary:hover {
+  background: rgba(41, 151, 255, 0.12);
+}
+
+.btn-dark {
+  background: var(--tile);
+  color: var(--on-dark);
+  border-color: var(--rule-dark);
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  font-size: 14px;
+  letter-spacing: -0.224px;
+}
+
+.btn-dark:hover {
+  background: var(--tile-2);
+}
+
+.btn-link {
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--blue);
+  text-decoration: none;
+}
+
+.btn-link:hover {
+  text-decoration: underline;
+}
+
+.tile-dark .btn-link {
+  color: var(--blue-on-dark);
+}
+
+/* ---------- Tables ---------- */
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 17px;
+  letter-spacing: -0.374px;
+}
+
+.data-table th,
+.data-table td {
+  padding: var(--space-3) var(--space-3);
+  border-bottom: 1px solid var(--hairline);
+  text-align: left;
+  vertical-align: top;
+}
+
+.data-table thead th {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.224px;
+  color: var(--muted);
+}
+
+.data-table tbody th {
+  font-weight: 400;
+}
+
+.data-table .num,
+.data-table th.num,
+.data-table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-table th,
+.stat-table td {
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--hairline);
+  text-align: left;
+  font-weight: 400;
+}
+
+.stat-table td.num {
+  text-align: right;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-5);
+  font-size: 14px;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Status text (dot + words) ---------- */
+
+.status-text {
+  --tone: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 14px;
+  letter-spacing: -0.224px;
+  color: var(--ink);
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+  flex: none;
+}
+
+.status-text.is-good {
+  --tone: var(--good);
+}
+
+.status-text.is-warn {
+  --tone: var(--warn);
+}
+
+.status-text.is-bad {
+  --tone: var(--bad);
+}
+
+.status-text.is-neutral {
+  --tone: var(--muted);
+}
+
+/* ---------- Stats ---------- */
+
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--space-5);
+  margin: var(--space-5) 0;
+}
+
+.stat-row > * {
+  min-width: 0;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* Text values (e.g. "Minimum variance") wrap inside their column; they never widen the page. */
+.stat-value {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.14;
+  letter-spacing: -0.2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Numeric values (money, percent, counts) stay on one line with aligned digits. */
+.stat-value.is-numeric {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------- Notices ---------- */
+
+.notice {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: var(--canvas);
+  color: var(--ink);
+  font-size: 14px;
+  letter-spacing: -0.224px;
+  margin: var(--space-3) 0;
+}
+
+.notice-error {
+  border-color: var(--bad);
+}
+
+/* ---------- Citations ---------- */
+
+.citations {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  font-size: 14px;
+  letter-spacing: -0.224px;
+}
+
+.citations-label {
+  color: var(--muted);
+}
+
+.cite-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.cite {
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--blue);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.cite[aria-expanded="true"] {
+  border-color: var(--blue);
+}
+
+.cite-missing {
+  color: var(--muted);
+  padding: 0 var(--space-2);
+}
+
+.source-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex-basis: 100%;
+  margin-top: var(--space-2);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--parchment);
+  color: var(--ink);
+  font-size: 14px;
+  letter-spacing: -0.224px;
+}
+
+.source-text {
+  white-space: pre-wrap;
+}
+
+/* ---------- Allocation bar ---------- */
+
+.allocation-bar {
+  margin: var(--space-5) 0;
+}
+
+.bar {
+  display: flex;
+  gap: 2px;
+  height: 56px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.seg {
+  flex-basis: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  font-size: 14px;
+  letter-spacing: -0.224px;
+  white-space: nowrap;
+}
+
+.seg-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.seg-cash {
+  background: transparent;
+  border: 1px dashed var(--muted);
+  color: var(--muted);
+}
+
+.tone-dark .seg-cash {
+  border-color: var(--on-dark-muted);
+  color: var(--on-dark-muted);
+}
+
+.bar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  list-style: none;
+  padding: 0;
+  margin: var(--space-3) 0 0;
+  font-size: 14px;
+  letter-spacing: -0.224px;
+}
+
+/* Entries that the bar labels itself are only needed on narrow screens (see the 640px rules). */
+@media (min-width: 641px) {
+  .alloc-list-item--labelled {
+    display: none;
+  }
+}
+
+/* ---------- Empty state and page header ---------- */
+
+.empty-state {
+  padding: var(--space-7) 0;
+  text-align: center;
+}
+
+.empty-state .lead {
+  margin: var(--space-3) auto 0;
+  max-width: 640px;
+}
+
+.empty-action {
+  margin-top: var(--space-5);
+  display: flex;
+  justify-content: center;
+}
+
+.page-header {
+  margin-bottom: var(--space-6);
+  max-width: 980px;
+}
+
+.page-header h1 {
+  margin-bottom: var(--space-3);
+}
+
+.page-header h1:focus {
+  outline: none;
+}
+
+.page-header .lead {
+  max-width: 760px;
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 1068px) {
+  .hero {
+    font-size: 40px;
+  }
+}
+
+@media (max-width: 833px) {
+  :root {
+    --nav-h: 0px;
+  }
+
+  .nav-inner {
+    flex-wrap: wrap;
+    height: auto;
+    gap: 0;
+    padding: var(--space-2) var(--space-5) 0;
+  }
+
+  .nav-brand {
+    margin-right: auto;
+    padding-bottom: var(--space-2);
+  }
+
+  .nav-links {
+    order: 3;
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: var(--space-2);
+  }
+
+  .nav-links::-webkit-scrollbar {
+    display: none;
+  }
+
+  .sub-nav {
+    top: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .tile {
+    padding: var(--space-7) var(--space-4);
+  }
+
+  .stat-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stat-value,
+  .tile-dark .stat-value {
+    font-size: 24px;
+  }
+
+  /* On narrow screens the bar's own labels are hidden; the list under the bar names every holding and cash. */
+  .seg-label {
+    display: none;
+  }
+
+  .bar-legend {
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .hero,
+  h1,
+  .page-header h1 {
+    font-size: 34px;
+  }
+
+  .sub-nav-inner {
+    padding: 0 var(--space-4);
+  }
+}
+
+@media (max-width: 419px) {
+  .hero,
+  h1,
+  .page-header h1 {
+    font-size: 28px;
+  }
+}
+
+/* ---------- Motion: press scale only; no other transitions ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  .btn:active:not(:disabled) {
+    transform: none;
+  }
+}

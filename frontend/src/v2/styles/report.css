@@ -1,0 +1,196 @@
+/* Report page: a reading-width document that also prints cleanly. Tokens live in base.css. */
+
+.report-meta {
+  margin-bottom: var(--space-3);
+}
+
+.report-actions {
+  margin: 0 0 var(--space-5);
+}
+
+.report-section h2 {
+  margin-bottom: var(--space-3);
+}
+
+.report-subhead {
+  margin-top: var(--space-5);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.374px;
+}
+
+.report-table {
+  margin-top: var(--space-3);
+}
+
+.report-table .data-table {
+  table-layout: auto;
+  width: 100%;
+}
+
+.report-table .data-table th,
+.report-table .data-table td {
+  white-space: nowrap;
+}
+
+.report-table .data-table td.reason {
+  white-space: normal;
+  min-width: 220px;
+}
+
+.critic-verdict {
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.19;
+  letter-spacing: 0;
+}
+
+/* Skill filter: a radio group styled as pills. The native radio is visually hidden; the label shows focus. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-5);
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.filter {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pill);
+  color: var(--blue);
+  font-size: 14px;
+  letter-spacing: -0.224px;
+  cursor: pointer;
+}
+
+.filter.is-selected {
+  border-color: var(--blue);
+  background: rgba(0, 102, 204, 0.06);
+}
+
+.filter:focus-within {
+  outline: 2px solid var(--blue-focus);
+  outline-offset: 2px;
+}
+
+.filter-input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  pointer-events: none;
+}
+
+/* One company block: kept together when printed. */
+.research-block {
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.research-head h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.finding {
+  margin-top: var(--space-3);
+}
+
+.finding-skill {
+  margin-bottom: var(--space-1);
+  color: var(--muted);
+  font-size: 14px;
+  letter-spacing: -0.224px;
+}
+
+@media (max-width: 640px) {
+  .filter {
+    min-height: 44px;
+  }
+}
+
+/* ---------- Print: black on white, no navigation, no controls, no split company blocks ---------- */
+
+@media print {
+  @page {
+    margin: 16mm;
+  }
+
+  .global-nav,
+  .sub-nav,
+  .site-footer,
+  .skip-link,
+  .no-print,
+  .btn,
+  .filters {
+    display: none !important;
+  }
+
+  body,
+  .tile,
+  .tile-white,
+  .tile-parchment,
+  .tile-dark {
+    background: #ffffff !important;
+    color: #000000 !important;
+    padding: 0 !important;
+  }
+
+  .tile-dark {
+    --ink: #000000;
+    --ink-80: #000000;
+    --muted: #333333;
+    --hairline: #e0e0e0;
+  }
+
+  .tile-inner,
+  .tile-body.is-narrow {
+    max-width: none;
+  }
+
+  .report-doc a {
+    color: #000000;
+    text-decoration: none;
+  }
+
+  .report-section,
+  .research-block,
+  .finding,
+  .source-panel,
+  .data-table tr,
+  .stat,
+  .report-table {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .research-block {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .report-section h2,
+  .report-subhead,
+  .research-head h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .table-wrap {
+    overflow: visible;
+  }
+
+  .filter-input {
+    display: none;
+  }
+}

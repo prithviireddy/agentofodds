@@ -1,0 +1,152 @@
+/* How it works page and the architecture diagram. Colours are fixed in the SVG markup itself. */
+
+/* White panel around the diagram. Left aligned with the section heading above it. */
+.diagram-panel {
+  background: var(--canvas);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  max-width: 680px;
+  margin: 0;
+  overflow-x: auto;
+}
+
+.arch-figure {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.arch-figure.is-compact {
+  max-width: 520px;
+}
+
+.arch-scroll {
+  overflow-x: auto;
+}
+
+.arch-svg {
+  min-width: 320px;
+  width: 100%;
+  height: auto;
+}
+
+.arch-caption {
+  margin-top: var(--space-3);
+  font-size: 14px;
+  line-height: 1.43;
+  letter-spacing: -0.224px;
+  color: var(--muted);
+}
+
+/* Legend for the diagram and the component table. */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  letter-spacing: -0.224px;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.legend-swatch {
+  display: inline-block;
+  width: 22px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--canvas);
+  border: 1.25px solid var(--ink);
+  flex: none;
+}
+
+.legend-swatch.is-planned {
+  border-color: var(--ink-48);
+  border-style: dashed;
+}
+
+.legend-tag {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--parchment);
+  border: 1px solid var(--muted);
+  font-size: 10px;
+  color: #333333;
+}
+
+/* Component table: the status cell holds a dot-status and a muted note beneath it. */
+.component-table td.status-cell {
+  white-space: nowrap;
+}
+
+.status-note {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: 14px;
+  color: var(--muted);
+  white-space: normal;
+}
+
+/* Three agents on a dark tile (same content as the landing page, plus what each one uses). */
+.how-agents {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-5);
+}
+
+.how-agent {
+  border-top: 1px solid var(--rule-dark);
+  padding-top: var(--space-3);
+}
+
+.how-agent h3 {
+  margin: 0 0 var(--space-2);
+  color: var(--on-dark);
+}
+
+.how-agent p {
+  margin: 0;
+  color: var(--on-dark-muted);
+}
+
+.how-agent .uses {
+  margin-top: var(--space-2);
+  font-size: 14px;
+  line-height: 1.43;
+  letter-spacing: -0.224px;
+  color: var(--on-dark-muted);
+}
+
+.project-team {
+  margin-top: var(--space-5);
+}
+
+.project-team h3 {
+  margin: 0 0 var(--space-2);
+}
+
+.project-team ul {
+  margin: 0;
+}
+
+.project-guide {
+  margin-top: var(--space-4);
+}
+
+@media (max-width: 833px) {
+  .how-agents {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .component-table th,
+  .component-table td {
+    padding: var(--space-2);
+  }
+}

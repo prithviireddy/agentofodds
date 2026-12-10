@@ -2,6 +2,12 @@
 
 Updated: 2026-12-08. This file records dated changes; [platform documentation](platform/README.md) owns current contracts. Add new entries at the top and preserve previous outcomes without presenting them as fresh verification.
 
+## 2026-12-11 — Phase 6 UI redesign delivered
+
+- The v2 frontend was rebuilt to the owning visual reference ([frontend/DESIGN.md](../frontend/DESIGN.md)) and the Phase-1 deck's modules. The earlier green theme, which did not follow DESIGN.md, is gone.
+- Pages: Overview, Research (company grid and company pages with key figures, findings, readable citations and cited news), Portfolio (allocation, risk by holding, paper book), a printable Report, and How it works with an architecture diagram of the built workflow (planned parts dashed).
+- Frontend only. Build and prettier pass; Playwright screenshots of every page at 1366px and 390px show no console errors and no sideways scrolling.
+
 ## 2026-12-10 — Phase 4 research skills, Critic checklist and report delivered
 
 - 20 companies with four skills each: fundamentals (SEC facts), news (Finnhub, December 2025), technicals, and market context vs SPY. The Critic has a six-point checklist, and there is a Report tab.
