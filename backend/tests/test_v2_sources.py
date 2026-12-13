@@ -11,7 +11,7 @@ from urllib.error import HTTPError
 import httpx
 import pandas as pd
 
-from backend.app.v2 import ingest, universe
+from backend.app.v2 import ingest
 from backend.app.v2.sources import SourceError
 from backend.app.v2.sources import finnhub, sec, yahoo
 
@@ -146,7 +146,7 @@ class SecParserTests(unittest.TestCase):
 
     def test_latest_10k_on_or_before_cutoff(self):
         submissions = load("sec_submissions_sample.json")
-        filing = sec.latest_10k(submissions, "0000789019", universe.PRICE_END)
+        filing = sec.latest_10k(submissions, "0000789019", "2025-12-31")
         self.assertEqual(filing["accession"], "0000789019-25-000044")
         self.assertEqual(filing["filed"], "2025-07-30")
         self.assertEqual(filing["report_date"], "2025-06-30")
@@ -293,7 +293,9 @@ class IngestFallbackTests(unittest.TestCase):
         tickers_bytes = json.dumps(tickers).encode()
         fetcher = FakeSecFetcher({ingest.TICKERS_URL: tickers_bytes, **responses})
         snaps = FakeSnapshots()
-        with mock.patch.object(ingest.yahoo, "fetch_history", return_value=YAHOO_PAYLOAD) as history, \
+        # The fixture filings are 2025 filings; pin the 2025 cutoff so the 2026 filing is not picked up.
+        with mock.patch.object(ingest.universe, "CUTOFF", "2025-12-31T23:59:59+00:00"), \
+                mock.patch.object(ingest.yahoo, "fetch_history", return_value=YAHOO_PAYLOAD) as history, \
                 contextlib.redirect_stdout(io.StringIO()) as out:
             failures = ingest.fetch_live(symbols, fetcher, snaps)
         return failures, fetcher, snaps, history, out.getvalue()

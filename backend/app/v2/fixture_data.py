@@ -15,7 +15,14 @@ from backend.app.v2.settings import ROOT
 SYMBOLS = ["MSFT", "JPM", "JNJ"]
 WORKFLOW_PATH = ROOT / "fixtures/workflow_demo.json"
 FILL_PATH = ROOT / "fixtures/paper_fills.json"
-STANCES = {"MSFT": "BUY", "JPM": "HOLD", "JNJ": "BUY"}
+# Fixture rating (FEAT-0010): the stance is derived in Python from these area judgements. technicals and
+# market_context have no benchmark or 200-day history in this fixture, so the scripted judgements stand.
+AREA_JUDGEMENTS = {
+    "MSFT": {"fundamentals": "positive", "news": "positive", "technicals": "positive", "market_context": "positive"},
+    "JPM": {"fundamentals": "mixed", "news": "positive", "technicals": "mixed", "market_context": "mixed"},
+    "JNJ": {"fundamentals": "mixed", "news": "positive", "technicals": "mixed", "market_context": "mixed"},
+}
+STANCES = {"MSFT": "BUY", "JPM": "HOLD", "JNJ": "HOLD"}
 AVAILABILITY = "synthetic fixture closes"
 # Invented annual figures in USD (latest fiscal year, prior fiscal year). None means the metric is unavailable.
 FIXTURE_FINANCIALS = {
@@ -58,6 +65,12 @@ def _closes(symbol: str) -> dict[str, str]:
 def as_of():
     """Decision cutoff from the workflow fixture, as a timezone-aware datetime."""
     return timestamp(_workflow()["as_of"])
+
+
+def dates() -> dict:
+    """Cutoff, price window and fill date of the synthetic workflow (in memory, same values as data_info)."""
+    info = data_info()
+    return {"cutoff": info["cutoff"], "price_window": info["price_window"], "fill_date": info["fill_date"]}
 
 
 def data_label() -> str:
@@ -183,17 +196,24 @@ def fill() -> dict:
 
 
 def _analyst_card(payload: dict) -> dict:
-    """One finding per skill that has data in the request, citing that skill's items. 10-K passages count as fundamentals."""
+    """The analyst output for the fixture: area judgements, one finding per skill that has data, citing that skill's items.
+
+    10-K passages count as fundamentals. The stance and confidence are not returned; Python derives them.
+    """
     groups = {}
     for item in payload["evidence"] + payload["tools"]:
         groups.setdefault(skill_of(item["id"]) or "fundamentals", []).append(item["id"])
     findings = [{"skill": skill, "text": SKILL_TEXTS[skill], "citations": groups[skill]}
                 for skill in SKILLS if skill in groups]
+    judgements = AREA_JUDGEMENTS.get(payload["company"], {})
+    areas = {skill: {"judgement": judgements.get(skill, "mixed"), "why": f"Synthetic {skill} evidence is {judgements.get(skill, 'mixed')}."}
+             for skill in SKILLS}
     return {
         "company": payload["company"],
         "status": "success",
-        "stance": STANCES.get(payload["company"], "HOLD"),
-        "confidence": "medium",
+        "areas": areas,
+        "serious_risk": None,
+        "would_change": "Synthetic fixture: real evidence on this company would be needed to change the view.",
         "findings": findings,
         "risks": ["Fixture data is invented for testing."],
         "limitations": ["Synthetic evidence; not real company information."],

@@ -25,7 +25,7 @@ def setUpModule():
     if not URL:
         raise unittest.SkipTest("AOO_TEST_DATABASE_URL is not set")
     with psycopg.connect(URL, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS paper_books, runs, users, passages, query_vectors, source_snapshots, alembic_version")
+        conn.execute("DROP TABLE IF EXISTS paper_books, price_bars, llm_calls, runs, users, passages, query_vectors, source_snapshots, alembic_version")
     db.upgrade(URL)
     db.upgrade(URL)
 
@@ -37,8 +37,8 @@ def passage(passage_id, symbol, filed, embedding, text="filler text"):
 
 
 class MigrationTests(unittest.TestCase):
-    def test_revision_is_0003_after_repeated_upgrade(self):
-        self.assertEqual(db.current_revision(URL), "0003")
+    def test_revision_is_0006_after_repeated_upgrade(self):
+        self.assertEqual(db.current_revision(URL), "0006")
 
     def test_tables_and_vector_extension_exist(self):
         with psycopg.connect(URL) as conn:
@@ -101,6 +101,18 @@ class PassageStoreTests(unittest.TestCase):
         ])
         hits = self.store.search(self.index, self.symbol, "2025-12-31", same, k=5)
         self.assertEqual([h["passage_id"] for h in hits], ["inside"])
+
+    def test_search_with_filing_id_keeps_only_that_filing(self):
+        same = FakeEmbedder().embed(["revenue growth"])[0]
+        old = passage("old-filing", self.symbol, "2024-07-30", same)
+        old["filing_id"] = "0000-24-000001"
+        latest = passage("latest-filing", self.symbol, "2025-07-30", same)
+        latest["filing_id"] = "0000-25-000001"
+        self.store.add(self.index, [old, latest])
+        filtered = self.store.search(self.index, self.symbol, "2025-12-31", same, k=5, filing_id="0000-25-000001")
+        self.assertEqual([h["passage_id"] for h in filtered], ["latest-filing"])
+        unfiltered = self.store.search(self.index, self.symbol, "2025-12-31", same, k=5)
+        self.assertEqual({h["passage_id"] for h in unfiltered}, {"old-filing", "latest-filing"})
 
     def test_cutoff_is_inclusive_for_the_filing_date(self):
         vector = FakeEmbedder().embed(["risk"])[0]

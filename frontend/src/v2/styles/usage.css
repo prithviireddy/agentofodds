@@ -1,0 +1,225 @@
+/* Usage page (/usage). Wide desktop layout: the whole content width, totals as a row, daily chart full width. */
+
+.usg-page {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.usg-region {
+  min-width: 0;
+}
+
+.usg-figure {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.usg-note {
+  display: block;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.usg-muted {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.usg-fine {
+  color: var(--muted);
+  font-size: 12.5px;
+  margin-top: 6px;
+  max-width: 90ch;
+}
+
+.usg-budget-left {
+  margin-top: 8px;
+}
+
+.usg-meter {
+  margin: 12px 0 10px;
+  height: 8px;
+  max-width: 720px;
+  background: var(--raise);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.usg-meter-fill {
+  display: block;
+  height: 100%;
+  background: var(--act);
+}
+
+.usg-controls {
+  display: grid;
+  gap: 10px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.usg-control-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.usg-range-button {
+  padding: 6px 12px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+
+.usg-range-button[aria-pressed="true"] {
+  background: var(--raise);
+  color: var(--ink);
+}
+
+.usg-refresh {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.usg-notice {
+  max-width: 720px;
+}
+
+.usg-empty {
+  padding: 24px 20px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+
+.usg-totals {
+  gap: 16px 48px;
+}
+
+.usg-caption {
+  color: var(--muted);
+  font-size: 12.5px;
+  margin-bottom: 10px;
+}
+
+/* Daily cost bars: full width, heights scaled from the API's costs. */
+.usg-chart {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  height: 200px;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.usg-bar-item {
+  flex: 0 1 36px;
+  max-width: 36px;
+  min-width: 0;
+  height: 100%;
+}
+
+.usg-bar-hit {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+}
+
+.usg-bar-hit:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+.usg-bar {
+  display: block;
+  width: 100%;
+  min-height: 2px;
+  background: var(--link);
+  border-radius: 3px 3px 0 0;
+}
+
+.usg-bar.is-unknown {
+  background: transparent;
+  border: 1px dashed var(--muted);
+  border-bottom: 0;
+}
+
+.usg-tip {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  background: var(--raise);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  white-space: nowrap;
+  font-size: 12.5px;
+}
+
+.usg-bar-hit:hover .usg-tip,
+.usg-bar-hit:focus-visible .usg-tip {
+  display: flex;
+}
+
+.usg-axis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12.5px;
+  padding-top: 6px;
+}
+
+.usg-table-wrap {
+  overflow-x: auto;
+}
+
+.usg-table th,
+.usg-table td {
+  vertical-align: top;
+}
+
+.usg-table th {
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.usg-table tbody th {
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.usg-link-button {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Keep the controls inside the column; the refresh note wraps instead of running off the edge */
+.usg-controls > * {
+  min-width: 0;
+}
+
+.usg-refresh {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}

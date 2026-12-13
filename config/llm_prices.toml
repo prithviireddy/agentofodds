@@ -1,0 +1,22 @@
+# USD per 1 million tokens. Checked 2026-12-13; list prices, estimates only.
+# Prices are strings so they are read as Decimal. A model with no cache rates here has unknown cost
+# for any call that uses cache tokens. Costs are estimates; the Anthropic Console has the billed amount.
+
+[models."claude-haiku-5-5"]
+input = "0.10"
+output = "0.50"
+
+# Prompts with more input tokens than over_input_tokens use these rates instead.
+[models."claude-haiku-5-5".long_prompt]
+over_input_tokens = 100000
+input = "0.50"
+output = "2.50"
+
+# Sonnet is the website model (owner request 2026-12-13). No long-prompt tier is listed for it.
+[models."claude-sonnet-5-5"]
+input = "2.00"
+output = "10.00"
+
+[models."text-embedding-3-small"]
+input = "0.02"
+output = "0"

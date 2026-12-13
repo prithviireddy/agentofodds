@@ -1,9 +1,20 @@
 # Handoff — Agent of Odds
 
+## Current state (2026-12-13)
+
+- **Run it:** `podman start aoo-postgres`, then `uv run --locked python -m backend.app.v2 --port 8770`, and open http://localhost:8770/. Build the website with `npm run build` in `frontend/`. Database revision: 0006.
+- **Working:** Google sign-in, live runs on 20 companies, rule-based ratings, approval and paper portfolio valued at stored prices, price charts, usage and cost tracking.
+- **Model:** Claude Haiku 5.5 through the Anthropic API until the owner says otherwise (`config/model_v2.toml`). Tell the owner before each live call.
+- **Research dates:** cutoff 2026-12-09, purchase 2026-12-10, set by hand in `config/model_v2.toml`, then run `ingest`.
+- **Tests:** run `backend/tests/test_*.py` by module name; do not run two test processes at once, they share one test database.
+- **Next:** check chart polling with the US market open; owner decision on ratings influencing weights; Phase 5 (amount and time frame); Phase 7 (value over time, rebalancing).
+
+Earlier checkpoints below are history.
+
 ## Current checkpoint: v2 Phase 3 done, 2026-12-09
 
 - **Last task:** Phase 3, Google login ([FEAT-0004 closeout](feats/FEAT-0004-google-login.md)). 370 tests OK; Astra SHIP.
-- **Run:** same steps as below, but open **http://localhost:8770/v2/** (`127.0.0.1` is now refused). `.env` needs `AOO_SESSION_SECRET` (generated), plus `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and ideally `AOO_ALLOWED_EMAILS` to enable sign-in.
+- **Run:** same steps as below, but open **http://localhost:8770/** (`127.0.0.1` is now refused). `.env` needs `AOO_SESSION_SECRET` (generated), plus `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and ideally `AOO_ALLOWED_EMAILS` to enable sign-in.
 - **Blocker for the live check:** the owner's Google Cloud OAuth client (steps in FEAT-0004).
 - **Next:** Phase 4 (research skills, full Critic, report).
 

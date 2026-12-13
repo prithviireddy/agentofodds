@@ -4,13 +4,13 @@ from urllib.parse import urlparse
 
 import httpx
 from authlib.integrations.starlette_client import OAuthError
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, RedirectResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel
 from starlette.middleware.sessions import SessionMiddleware
 
+from backend.app.v2 import universe
 from backend.app.v2.auth import AuthSettings, email_allowed
 from backend.app.v2.service import ServiceError
 from backend.app.v2.settings import ROOT
@@ -19,10 +19,12 @@ MAX_BODY_BYTES = 16384
 DEFAULT_PORT = 8770
 SESSION_COOKIE = "aoo_session"
 SESSION_MAX_AGE = 7 * 24 * 3600
+USAGE_RANGES = ('today', '7d', '30d', 'all')
 
 
 class StartBody(BaseModel):
     profile: str
+    symbols: list[str] | None = None  # None means every company; otherwise checked by the service
 
 
 class ApproveBody(BaseModel):
@@ -42,7 +44,8 @@ def _login_not_configured() -> JSONResponse:
     return _error(503, "login_not_configured", "Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env")
 
 
-def create_app(service, auth: AuthSettings, oauth_client=None, dist_dir: Path | None = None) -> FastAPI:
+def create_app(service, auth: AuthSettings, oauth_client=None, dist_dir: Path | None = None, prices=None,
+               usage=None) -> FastAPI:
     """Build the app. Host and Origin must name the public address of this server."""
     expected_host = urlparse(auth.public_url).netloc
     app = FastAPI(title="Agent of Odds v2", docs_url=None, redoc_url=None, openapi_url=None)
@@ -95,9 +98,17 @@ def create_app(service, auth: AuthSettings, oauth_client=None, dist_dir: Path | 
         user = current_user(request)
         return {"user_id": user["user_id"], "email": user["email"], "name": user["name"]}
 
+    @app.get("/api/v2/universe")
+    def get_universe():
+        return service.universe()
+
     @app.post("/api/v2/runs")
     def start_run(body: StartBody, request: Request):
-        return service.start(body.profile, user_id=current_user(request)["user_id"])
+        return service.start(body.profile, user_id=current_user(request)["user_id"], symbols=body.symbols)
+
+    @app.get("/api/v2/runs")
+    def list_runs(request: Request):
+        return service.list_runs(current_user(request)["user_id"])
 
     @app.get("/api/v2/runs/{run_id}")
     def get_run(run_id: str, request: Request):
@@ -106,6 +117,64 @@ def create_app(service, auth: AuthSettings, oauth_client=None, dist_dir: Path | 
     @app.post("/api/v2/runs/{run_id}/approve")
     def approve_run(run_id: str, body: ApproveBody, request: Request):
         return service.approve(run_id, body.proposal_id, body.approved, user_id=current_user(request)["user_id"])
+
+    @app.get("/api/v2/watchlist")
+    def get_watchlist(request: Request):
+        current_user(request)
+        if prices is None:
+            return _error(503, "prices_unavailable", "Price charts are not configured")
+        return prices.watchlist()
+
+    @app.get("/api/v2/portfolio")
+    def get_portfolio(request: Request):
+        return service.portfolio(current_user(request)["user_id"])
+
+    @app.get("/api/v2/prices/{symbol}")
+    def get_prices(symbol: str, request: Request, range_name: str = Query("1d", alias="range")):
+        current_user(request)
+        if prices is None:
+            return _error(503, "prices_unavailable", "Price charts are not configured")
+        return prices.chart(symbol, range_name)
+
+    @app.get("/api/v2/prices/{symbol}/history")
+    def get_price_history(symbol: str, request: Request, range_name: str = Query("1d", alias="range"),
+                          before: str | None = Query(None)):
+        current_user(request)
+        if prices is None:
+            return _error(503, "prices_unavailable", "Price charts are not configured")
+        return prices.history(symbol, range_name, before)
+
+    @app.get("/api/v2/usage")
+    def get_usage(request: Request, range_name: str = Query("30d", alias="range")):
+        user = current_user(request)
+        if usage is None:
+            return _error(503, "usage_unavailable", "Usage tracking is not configured")
+        if range_name not in USAGE_RANGES:
+            return _error(422, "invalid_range", "Choose range today, 7d, 30d or all")
+        return usage.summary(range_name, user["user_id"])
+
+    @app.get("/api/v2/usage/runs/{run_id}")
+    def get_run_usage(run_id: str, request: Request):
+        user = current_user(request)
+        if usage is None:
+            return _error(503, "usage_unavailable", "Usage tracking is not configured")
+        totals = usage.run_cost(run_id, user["user_id"])
+        if totals is None:
+            return _error(404, "run_not_found", "No run has this identifier")
+        return totals
+
+    @app.get("/api/v2/estimate")
+    def get_estimate(request: Request, companies: str = Query("")):
+        current_user(request)
+        if usage is None:
+            return _error(503, "usage_unavailable", "Usage tracking is not configured")
+        try:
+            count = int(companies)
+        except ValueError:
+            count = 0
+        if not 2 <= count <= len(universe.SYMBOLS):
+            return _error(422, "invalid_companies", f"Choose from 2 to {len(universe.SYMBOLS)} companies")
+        return usage.estimate(count)
 
     @app.get("/auth/login")
     async def login(request: Request):
@@ -121,30 +190,76 @@ def create_app(service, auth: AuthSettings, oauth_client=None, dist_dir: Path | 
         if oauth_client is None:
             return _login_not_configured()
         if request.query_params.get("error"):
-            return RedirectResponse("/v2/?login_error=failed", status_code=302)
+            return RedirectResponse("/?login_error=failed", status_code=302)
         try:
             token = await oauth_client.authorize_access_token(request)
         except OAuthError:
             return _error(400, "login_failed", "Google sign-in could not be completed. Start again.")
         except Exception:  # httpx errors (network) and malformed token responses; the user restarts login
             request.session.clear()
-            return RedirectResponse("/v2/?login_error=failed", status_code=302)
+            return RedirectResponse("/?login_error=failed", status_code=302)
         info = token["userinfo"]
         email = info.get("email") or ""
         if not info.get("email_verified") or not email or not email_allowed(email, auth.allowed_emails):
             request.session.clear()
-            return RedirectResponse("/v2/?login_error=not_allowed", status_code=302)
+            return RedirectResponse("/?login_error=not_allowed", status_code=302)
         user_id = service.store.upsert_user(info["sub"], email, info.get("name"))
         request.session.clear()
         request.session["user_id"] = user_id
-        return RedirectResponse("/v2/", status_code=302)
+        return RedirectResponse("/", status_code=302)
 
     @app.post("/auth/logout")
     def logout(request: Request):
         request.session.clear()
         return {"status": "signed_out"}
 
-    dist = dist_dir if dist_dir is not None else ROOT / "frontend" / "dist"
-    if dist.is_dir():
-        app.mount("/", StaticFiles(directory=dist, html=True), name="frontend")
+    # The web app is one single-page app served from frontend/dist/v2/index.html at every path that is not an API path,
+    # an auth path or an existing built file. The old v1 dist/index.html is never served.
+    dist = (dist_dir if dist_dir is not None else ROOT / "frontend" / "dist").resolve()
+    spa_index = dist / "v2" / "index.html"
+    api_methods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+
+    def built_file(relative: str) -> Path | None:
+        """The file under dist at this relative path, or None. Paths that leave dist (../, encoded or not) give None."""
+        try:
+            target = (dist / relative).resolve()
+        except (ValueError, OSError):
+            return None
+        if not target.is_relative_to(dist) or not target.is_file():
+            return None
+        return target
+
+    def single_page_app() -> Response:
+        if not spa_index.is_file():
+            return _error(503, "frontend_not_built", "The web app is not built. Run: cd frontend && npm run build")
+        return FileResponse(spa_index, headers={"Cache-Control": "no-cache"})
+
+    @app.api_route("/api", methods=api_methods, include_in_schema=False)
+    @app.api_route("/api/{rest:path}", methods=api_methods, include_in_schema=False)
+    def unknown_api(rest: str = ""):
+        return _error(404, "not_found", "No such API path")
+
+    @app.api_route("/auth", methods=api_methods, include_in_schema=False)
+    @app.api_route("/auth/{rest:path}", methods=api_methods, include_in_schema=False)
+    def unknown_auth(rest: str = ""):
+        return _error(404, "not_found", "No such sign-in path")
+
+    @app.get("/v2", include_in_schema=False)
+    @app.get("/v2/{rest:path}", include_in_schema=False)
+    def old_address(request: Request, rest: str = ""):
+        # Old bookmarks: the browser keeps the #fragment across this redirect and the client reads it.
+        query = request.url.query
+        return RedirectResponse("/" + (f"?{query}" if query else ""), status_code=307)
+
+    @app.get("/", include_in_schema=False)
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve(full_path: str = ""):
+        if full_path.startswith("assets/"):
+            target = built_file(full_path)
+            return FileResponse(target) if target is not None else _error(404, "not_found", "No such file")
+        target = None if full_path in ("", "index.html") else built_file(full_path)
+        if target is not None:
+            return FileResponse(target)
+        return single_page_app()
+
     return app

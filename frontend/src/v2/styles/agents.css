@@ -1,0 +1,421 @@
+/* Agents board (board-). One table for the whole run, with the Critic beside it. Desktop only. */
+
+.board-muted {
+  color: var(--muted);
+}
+
+.board-off {
+  color: var(--muted);
+  opacity: 0.6;
+}
+
+.board-act {
+  color: var(--act-text);
+}
+
+.board-up {
+  color: var(--up);
+}
+
+.board-down {
+  color: var(--down);
+}
+
+.board-spacer {
+  flex: 1;
+}
+
+/* Header: elapsed, calls and cost, right of the title */
+
+.board-stats {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.board-stat-label,
+.board-stat-muted {
+  color: var(--muted);
+}
+
+.board-stat-muted {
+  font-size: 12.5px;
+}
+
+.board-stat-value {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Banners: failed run, approval, outcome, decision error */
+
+.board-banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.board-banner .notice {
+  flex: 1;
+  min-width: 0;
+}
+
+.board-approve {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 20px;
+  border-top: 2px solid var(--act);
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--act) 14%, transparent);
+}
+
+.board-approve-text {
+  min-width: 0;
+}
+
+.board-approve h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.board-approve p {
+  margin: 0;
+}
+
+/* Stage: table on the left, Critic on the right (290px) */
+
+.board-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 290px;
+  border-bottom: 1px solid var(--line);
+}
+
+.board-main {
+  min-width: 0;
+}
+
+/* Room for 20 company rows (58px group row, 34px header row, 44px rows) before the table scrolls. */
+.board-scroll {
+  max-height: calc(92px + 20 * 44px);
+  overflow: auto;
+}
+
+.board {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.board th,
+.board td {
+  height: 44px;
+  padding: 0 12px;
+  border-top: 1px solid var(--line);
+  vertical-align: middle;
+  text-align: left;
+  font-weight: 400;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+}
+
+.board th:first-child,
+.board td:first-child {
+  padding-left: 20px;
+}
+
+.board thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+  border-top: 0;
+  height: 34px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.board thead tr.board-groups th {
+  text-align: left;
+  padding-left: 20px;
+  height: 58px;
+  font-size: 15px;
+  color: var(--ink);
+  vertical-align: middle;
+}
+
+.board .board-num {
+  text-align: right;
+}
+
+.board .board-split {
+  border-left: 1px solid var(--line);
+}
+
+.board-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Desktop (1366px and wider): the group title and the column heading stay on one line. */
+.board thead th.board-nowrap {
+  white-space: nowrap;
+}
+
+.board-group .board-muted {
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.board-group .icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.board-row {
+  cursor: pointer;
+}
+
+.board-row:hover td,
+.board-row:hover th,
+.board-row.is-selected td,
+.board-row.is-selected th {
+  background: var(--raise);
+}
+
+.board-row:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
+
+.board-company {
+  font-weight: 400;
+}
+
+.board-symbol {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.board-name {
+  color: var(--muted);
+}
+
+.board-cash th,
+.board-cash td {
+  color: var(--ink);
+}
+
+.board-cash th {
+  font-weight: 700;
+}
+
+.board-share {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px;
+  gap: 10px;
+  align-items: center;
+}
+
+.board-pct {
+  text-align: right;
+  font-weight: 700;
+}
+
+.board-excluded {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.board-reason {
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: normal;
+}
+
+/* A cell that has just been filled flashes amber once. */
+.board-fresh {
+  animation: board-flash 0.8s ease-out;
+}
+
+@keyframes board-flash {
+  from {
+    background-color: color-mix(in srgb, var(--act) 45%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-fresh {
+    animation: none;
+  }
+}
+
+/* Critic */
+
+.board-critic {
+  padding: 0 20px 12px;
+  border-left: 1px solid var(--line);
+  min-width: 0;
+}
+
+.board-crit-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 58px;
+}
+
+.board-crit-head .icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.board-crit-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.board-checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.board-check {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+}
+
+.board-check-name {
+  min-width: 0;
+}
+
+.board-note {
+  grid-column: 1 / -1;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.board-verdict {
+  margin-top: 12px;
+  color: var(--ink);
+}
+
+.board-verdict p {
+  margin: 0 0 8px;
+}
+
+/* Evidence for the selected company */
+
+.board-evidence {
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.board-ev-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.board-ev-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.board-ev-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  max-width: 92ch;
+}
+
+.board-ev-row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 16px;
+}
+
+.board-ev-row dt {
+  color: var(--muted);
+}
+
+.board-ev-row dd {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--ink);
+}
+
+.board-ev-row dd p {
+  margin: 0;
+}
+
+/* Past runs */
+
+.board-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.board-table th,
+.board-table td {
+  height: 44px;
+  padding: 0 12px 0 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+  color: var(--ink);
+}
+
+.board-table thead th {
+  border-top: 0;
+  height: 30px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.board-table tr.is-current td {
+  background: var(--raise);
+}
+
+.board-open {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.board-open .board-muted {
+  margin-right: 12px;
+}

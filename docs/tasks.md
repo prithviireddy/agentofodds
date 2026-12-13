@@ -15,7 +15,10 @@ Updated: 2026-12-08. Status: TODO / IN PROGRESS / BLOCKED / DONE / DEFERRED. DON
 | V2-P4 | v2 Phase 4: research skills, full Critic and on-screen report (old phases 3 and 5 merged) | DONE | [FEAT-0005](feats/FEAT-0005-research-skills-critic-report.md) implemented; live Haiku run OK; browser check pending |
 | V2-P5 | v2 Phase 5: portfolio and risk: amount and horizon used, real risk numbers, too-strict profile handling | TODO | FEAT to be written |
 | V2-P6 | v2 Phase 6: final UI pass (step-by-step flow, loading states, laptop and phone) | DONE (owner browser check pending) | Redesign to frontend/DESIGN.md and the Phase-1 deck: Overview, Research + company pages, Portfolio, Report, How it works with the architecture diagram; build + Playwright screenshots desktop/mobile, no console errors |
-| V2-P6b | Latest data and company selection (configurable cutoff, pick companies by sector or individually) | IN PROGRESS | [FEAT-0006](feats/FEAT-0006-latest-data-and-company-selection.md) |
+| V2-P6b | Latest data and company selection (configurable cutoff, pick companies by sector or individually) | DONE | [FEAT-0006](feats/FEAT-0006-latest-data-and-company-selection.md) |
+| V2-P6c | Price charts, LLM usage and pre-run cost estimate | DONE (check with the market open pending) | [FEAT-0007](feats/FEAT-0007-price-charts.md), [FEAT-0008](feats/FEAT-0008-llm-usage.md) |
+| V2-P6d | Trading dashboard, live runs, rule-based ratings, TypeScript | DONE | [FEAT-0009](feats/FEAT-0009-dashboard-and-live-runs.md), [FEAT-0010](feats/FEAT-0010-ratings.md) |
+| V2-P6e | Ratings influence weights (Hold at most 10%, Buy at least 3%) | PROPOSED | Critic finding 2026-12-13: Buy-rated AMZN, PG and LLY received no weight; owner decision pending |
 | V2-P7 | v2 Phase 7: monitoring with charts: revalue on later dates, value-over-time and baseline charts, rebalancing suggestions; adds a charting library | TODO | FEAT to be written |
 | OPS-001 | Presentation-machine rehearsal | DEFERRED | Follow [local demo](runbooks/local-demo.md) and [walkthrough](../demo/walkthrough.md); record machine/setup, both profiles, approval/replay/recovery and actual presentation duration/limits |
 

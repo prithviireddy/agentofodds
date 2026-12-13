@@ -18,8 +18,30 @@ const stripSameOrigin = {
   },
 };
 
+// The v2 app lives at real paths: /, /company/SYM, /agents, /agents/RUN_ID, /new, /portfolio, /report/RUN_ID,
+// /usage and /how-it-works. The built app loads its assets from /assets/ at any depth (base "/"). In dev, those
+// paths serve the v2 entry page; the v1 entry stays at /index.html.
+const V2_PATHS =
+  /^\/(company|agents|report)(\/[^/]+)?$|^\/(new|portfolio|usage|how-it-works)$/;
+
+function v2PathRoutes() {
+  return {
+    name: "v2-path-routes",
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        const [path = "", query] = (req.url ?? "").split("?");
+        if (path === "/" || V2_PATHS.test(path)) {
+          req.url = "/v2/index.html" + (query === undefined ? "" : `?${query}`);
+        }
+        next();
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  base: "/",
+  plugins: [react(), v2PathRoutes()],
   build: {
     rollupOptions: {
       input: {

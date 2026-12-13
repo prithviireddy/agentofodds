@@ -9,7 +9,7 @@ from backend.app.agents.analyst import SKILLS
 from backend.app.llm.fixture import FixtureLLM
 from backend.app.llm.port import LLMError
 from backend.app.v2 import fixture_data
-from backend.app.v2.graph import build_graph, initial_state
+from backend.app.v2.graph import TOO_FEW_COMPANIES, build_graph, initial_state
 from backend.app.v2.store import MemoryStore
 
 
@@ -170,6 +170,7 @@ class FailureTests(GraphTestCase):
         state = self.start("moderate")
         self.assertEqual(state["status"], "failed")
         self.assertEqual(state["error"]["status"], "policy_infeasible")
+        self.assertEqual(state["error"]["message"], TOO_FEW_COMPANIES)
         self.assertIsNone(self.store.get_book(self.run_id))
 
 

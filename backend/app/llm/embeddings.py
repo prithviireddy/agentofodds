@@ -6,10 +6,12 @@ messages never contain credentials or the base URL.
 import hashlib
 import math
 import re
+import time
 
 import openai
 
 from backend.app.llm.port import LLMError
+from backend.app.llm.usage import UsageEvent, record
 
 BATCH_SIZE = 64
 
@@ -59,24 +61,47 @@ class LiteLLMEmbedder:
         vectors: list[list[float]] = []
         for start in range(0, len(texts), BATCH_SIZE):
             batch = texts[start:start + BATCH_SIZE]
+            started = time.monotonic()
             try:
                 resp = self.client.embeddings.create(model=self.model, input=batch)
-            except openai.APIError as exc:
+            except openai.APIConnectionError as exc:
+                # Connection and timeout errors: the provider may still have billed the request.
+                self._record("uncertain", started)
                 raise _map_provider_error(exc) from None
+            except openai.APIError as exc:
+                self._record("error", started)
+                raise _map_provider_error(exc) from None
+            error = None
+            batch_vectors: list[list[float]] = []
             items = sorted(resp.data, key=lambda item: item.index)
             if len(items) != len(batch):
-                raise LLMError("invalid_output", "Embedding reply did not match the request size")
-            for item in items:
-                vector = [float(value) for value in item.embedding]
-                if len(vector) != self.dimensions:
-                    raise LLMError("invalid_output",
-                                   f"Embedding has {len(vector)} dimensions, expected {self.dimensions}")
-                vectors.append(vector)
+                error = LLMError("invalid_output", "Embedding reply did not match the request size")
+            else:
+                for item in items:
+                    vector = [float(value) for value in item.embedding]
+                    if len(vector) != self.dimensions:
+                        error = LLMError("invalid_output",
+                                         f"Embedding has {len(vector)} dimensions, expected {self.dimensions}")
+                        break
+                    batch_vectors.append(vector)
             usage = getattr(resp, "usage", None)
             prompt_tokens = getattr(usage, "prompt_tokens", None)
             if prompt_tokens is not None:
                 self.usage_tokens += prompt_tokens
+            if error is not None:
+                status = "invalid_output"
+            else:
+                status = "ok"
+            self._record(status if prompt_tokens is not None else "uncertain", started, prompt_tokens or 0)
+            if error is not None:
+                raise error
+            vectors.extend(batch_vectors)
         return vectors
+
+    def _record(self, status: str, started: float, input_tokens: int = 0) -> None:
+        record(UsageEvent(provider=self.provider, model=self.model, purpose="embedding", status=status,
+                          input_tokens=input_tokens, output_tokens=0,
+                          duration_ms=int((time.monotonic() - started) * 1000)))
 
 
 class FakeEmbedder:

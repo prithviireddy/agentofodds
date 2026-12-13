@@ -8,13 +8,31 @@ from backend.app.v2 import universe
 
 TITLE = "Agent of Odds research and paper portfolio"
 NOT_HELD_REASON = "Not held (optimiser weight 0)"
-LIMITATIONS = [
-    "Research uses only data dated on or before 31 Dec 2025, but the AI model may already know later events "
-    "from its training.",
-    "Price availability uses a proxy (close known at 22:00 UTC).",
-    "Paper portfolio only; not investment advice.",
-    "News covers about two weeks (15–31 Dec 2025) from the free Finnhub plan.",
-]
+
+
+def _limitations(data_info: dict | None) -> list[str]:
+    """The fixed limitations, with the run's own cutoff date (FEAT-0006: dates come from the configured cutoff)."""
+    cutoff = (data_info or {}).get("cutoff") or universe.PRICE_END
+    label = universe.day_label(cutoff)
+    return [
+        f"Research uses only data dated on or before {label}, but the AI model may already know later events "
+        "from its training.",
+        "Price availability uses a proxy (close known at 22:00 UTC).",
+        "Paper portfolio only; not investment advice.",
+        f"News covers the 14 days up to {label} from the free Finnhub plan.",
+    ]
+
+
+def _data_sources(info: dict | None, symbols: list[str]) -> dict | None:
+    """The run's data description, with filings and news counts only for the run's companies."""
+    if info is None:
+        return None
+    return {
+        **info,
+        "filings": {symbol: info["filings"][symbol] for symbol in symbols if symbol in info.get("filings", {})},
+        "news_counts": {symbol: info["news_counts"][symbol] for symbol in symbols
+                        if symbol in info.get("news_counts", {})},
+    }
 
 
 def build_report(state: dict) -> dict:
@@ -48,6 +66,10 @@ def build_report(state: dict) -> dict:
             },
             "risks": card["risks"],
             "limitations": card.get("limitations", []),
+            "areas": card.get("areas"),
+            "serious_risk": card.get("serious_risk"),
+            "would_change": card.get("would_change"),
+            "rating_reason": card.get("rating_reason"),
         })
 
     holdings = []
@@ -97,8 +119,8 @@ def build_report(state: dict) -> dict:
             "notes": critic.get("notes", []),
             "checks": critic.get("checks"),
         },
-        "data_sources": state.get("data_info"),
-        "limitations": list(LIMITATIONS),
+        "data_sources": _data_sources(state.get("data_info"), state["symbols"]),
+        "limitations": _limitations(state.get("data_info")),
         "skills": list(analyst.SKILLS),
         "book": book,
     }

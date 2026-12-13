@@ -3,16 +3,21 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build",
-    "check": "prettier --check src style.css index.html smoke.cjs design-audit.cjs",
+    "build": "npm run typecheck && vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "check": "prettier --check src style.css index.html smoke.cjs design-audit.cjs tsconfig.json",
     "dev": "vite"
   },
   "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.1",
     "prettier": "3.9.9",
+    "typescript": "^7.0.2",
     "vite": "^8.3.1"
   },
   "dependencies": {
+    "lightweight-charts": "^5.4.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"
   }

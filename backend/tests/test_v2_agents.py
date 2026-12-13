@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from backend.app.agents import analyst, critic, eligibility, portfolio, report
+from backend.app.agents import analyst, critic, eligibility, portfolio, rating, report
 from backend.app.agents.errors import AgentError
 from backend.app.agents.text import first, trim
 from backend.app.agents.profiles import policy_for, policy_from_dict, policy_to_dict
@@ -85,21 +85,89 @@ class ProfilesTest(unittest.TestCase):
         self.assertEqual(json.loads(json.dumps(data)), data)
 
 
+ALL_POSITIVE = {area: "positive" for area in analyst.AREAS}
+
+
+def model_card(symbol="MSFT", judgements=None, serious_risk=None):
+    """The analyst's model output in the FEAT-0010 shape. Areas default to positive; stance is derived by Python."""
+    chosen = {**ALL_POSITIVE, **(judgements or {})}
+    return {
+        "company": symbol,
+        "status": "success",
+        "areas": {area: {"judgement": chosen[area], "why": f"Synthetic {area} reason."} for area in analyst.AREAS},
+        "serious_risk": serious_risk,
+        "findings": [{"skill": "fundamentals", "text": "Synthetic passage.", "citations": [f"doc:{symbol}:1"]}],
+        "risks": ["Synthetic risk."],
+        "limitations": ["Synthetic data."],
+        "would_change": "Synthetic new evidence.",
+    }
+
+
+def full_evidence(symbol="MSFT"):
+    return evidence_for(symbol) + [news_item(symbol)]
+
+
+def full_tools(symbol="MSFT"):
+    return [fundamentals_item(symbol), technicals_item(symbol), market_item(symbol)]
+
+
+def news_item(symbol="MSFT"):
+    return {"id": f"news:{symbol}:1", "skill": "news", "text": "Headline. Summary.",
+            "source": {"kind": "news", "publisher": "CNBC", "published": "2025-12-30",
+                       "headline": "Headline", "url": "https://example.com/1"}}
+
+
+def fundamentals_item(symbol="MSFT", has_data=True):
+    metrics = {"revenue_latest": 281724000000.0, "revenue_prior": 245122000000.0, "revenue_growth": 0.15,
+               "net_income_latest": 101832000000.0, "net_income_prior": 88136000000.0} if has_data else {
+        "revenue_latest": None, "revenue_prior": None, "revenue_growth": None,
+        "net_income_latest": None, "net_income_prior": None}
+    return {"id": f"tool:fundamentals:{symbol}", "skill": "fundamentals", "latest_period_end": "2025-06-30",
+            "prior_period_end": "2024-06-30", "filed": "2025-07-30", **metrics,
+            "unavailable": [] if has_data else ["revenue_latest", "revenue_growth", "net_income_latest"]}
+
+
+def technicals_item(symbol="MSFT", **values):
+    item = {"id": f"tool:technicals:{symbol}", "skill": "technicals", "observation_count": 260, "last_close": 400.0}
+    item.update(values)
+    return item
+
+
+def market_item(symbol="MSFT", **values):
+    item = {"id": f"tool:market:{symbol}", "skill": "market_context", "sector": "Technology", "beta": 1.1}
+    item.update(values)
+    return item
+
+
 class AnalystTest(unittest.TestCase):
     def run_with(self, output, symbol="MSFT", evidence=None, tools=None):
         llm = FixtureLLM(lambda role, system, user: output)
         return analyst.run_analyst(
-            llm, symbol, "Microsoft", evidence or evidence_for(symbol), tools or tools_for(symbol)
-        ), llm
+            llm, symbol, "Microsoft", full_evidence(symbol) if evidence is None else evidence,
+            full_tools(symbol) if tools is None else tools), llm
 
-    def test_valid_card_passes_and_is_normalised(self):
-        result, llm = self.run_with(card("MSFT"))
+    def test_valid_card_derives_stance_confidence_and_reason(self):
+        result, llm = self.run_with(model_card("MSFT"))
         self.assertEqual(result["company"], "MSFT")
         self.assertEqual(result["stance"], "BUY")
+        self.assertEqual(result["confidence"], "high")
+        self.assertEqual(result["rating_reason"],
+                         "Buy: fundamentals, news, price trend and market are positive, with no serious risk.")
+        self.assertEqual(set(result), analyst.CARD_KEYS)
+        self.assertEqual(result["areas"]["news"], {"judgement": "positive", "why": "Synthetic news reason."})
+        self.assertIsNone(result["serious_risk"])
+        self.assertEqual(result["would_change"], "Synthetic new evidence.")
         self.assertEqual(llm.calls, ["analyst"])
 
+    def test_model_stance_or_confidence_is_rejected(self):
+        bad = model_card("MSFT")
+        bad["stance"] = "BUY"
+        with self.assertRaises(AgentError) as ctx:
+            self.run_with(bad)
+        self.assertEqual(ctx.exception.status, "invalid_research")
+
     def test_citation_outside_supplied_ids_is_rejected(self):
-        bad = card("MSFT")
+        bad = model_card("MSFT")
         bad["findings"][0]["citations"] = ["doc:MSFT:99"]
         with self.assertRaises(AgentError) as ctx:
             self.run_with(bad)
@@ -107,29 +175,29 @@ class AnalystTest(unittest.TestCase):
 
     def test_wrong_company_is_rejected(self):
         with self.assertRaises(AgentError) as ctx:
-            self.run_with(card("JPM"), symbol="MSFT")
+            self.run_with(model_card("JPM"), symbol="MSFT")
         self.assertEqual(ctx.exception.status, "invalid_research")
 
     def test_extra_field_is_rejected(self):
-        bad = card("MSFT")
+        bad = model_card("MSFT")
         bad["target_price"] = "100"
         with self.assertRaises(AgentError):
             self.run_with(bad)
 
     def test_company_ticker_is_normalised(self):
-        output = card("JNJ")
+        output = model_card("JNJ")
         output["company"] = " jnj "
-        result, _ = self.run_with(output, symbol="JNJ", evidence=evidence_for("JNJ"), tools=tools_for("JNJ"))
+        result, _ = self.run_with(output, symbol="JNJ")
         self.assertEqual(result["company"], "JNJ")
 
     def test_company_name_instead_of_ticker_is_rejected(self):
-        bad = card("JNJ")
+        bad = model_card("JNJ")
         bad["company"] = "Johnson & Johnson"
         with self.assertRaises(AgentError) as ctx:
-            self.run_with(bad, symbol="JNJ", evidence=evidence_for("JNJ"), tools=tools_for("JNJ"))
+            self.run_with(bad, symbol="JNJ")
         self.assertEqual(ctx.exception.status, "invalid_research")
 
-    def test_schema_sent_to_model_pins_company_to_ticker(self):
+    def test_schema_sent_to_model_pins_company_to_ticker_and_has_areas_not_stance(self):
         class CapturingLLM:
             def __init__(self, output):
                 self.output = output
@@ -141,28 +209,31 @@ class AnalystTest(unittest.TestCase):
                 self.users.append(user)
                 return LLMResult(data=self.output, provider="fixture", model="fixture", usage={})
 
-        llm = CapturingLLM(card("MSFT"))
-        analyst.run_analyst(llm, "MSFT", "Microsoft", evidence_for("MSFT"), tools_for("MSFT"))
+        llm = CapturingLLM(model_card("MSFT"))
+        analyst.run_analyst(llm, "MSFT", "Microsoft", full_evidence("MSFT"), full_tools("MSFT"))
         self.assertEqual(llm.schemas[0]["properties"]["company"]["const"], "MSFT")
         self.assertEqual(json.loads(llm.users[0])["required_company_value"], "MSFT")
+        self.assertIn("areas", llm.schemas[0]["properties"])
+        self.assertNotIn("stance", llm.schemas[0]["properties"])
+        self.assertNotIn("confidence", llm.schemas[0]["properties"])
         # The module-level schema must not be mutated by the per-call copy.
         self.assertNotIn("const", analyst.ANALYST_SCHEMA["properties"]["company"])
 
     def test_nine_findings_are_trimmed_to_the_first_eight(self):
-        long = card("MSFT")
+        long = model_card("MSFT")
         long["findings"] = [dict(long["findings"][0], text=f"Finding {i}.") for i in range(9)]
         result, _ = self.run_with(long)
         self.assertEqual(len(result["findings"]), 8)
         self.assertEqual([f["text"] for f in result["findings"]], [f"Finding {i}." for i in range(8)])
 
     def test_eight_findings_are_all_kept(self):
-        full = card("MSFT")
+        full = model_card("MSFT")
         full["findings"] = [dict(full["findings"][0], text=f"Finding {i}.") for i in range(8)]
         result, _ = self.run_with(full)
         self.assertEqual(len(result["findings"]), 8)
 
     def test_over_long_finding_text_is_trimmed_at_a_word_boundary(self):
-        long = card("MSFT")
+        long = model_card("MSFT")
         long["findings"][0]["text"] = "Revenue grew steadily. " * 60
         result, _ = self.run_with(long)
         text = result["findings"][0]["text"]
@@ -171,10 +242,11 @@ class AnalystTest(unittest.TestCase):
         self.assertTrue(text[:-1].endswith("steadily."))
 
     def test_over_long_risks_and_limitations_are_trimmed(self):
-        long = card("MSFT")
+        long = model_card("MSFT")
         long["risks"] = ["Margin pressure from competition " * 20] * 7
         long["limitations"] = ["Short history. " * 40] * 6
-        result, _ = self.run_with(long)
+        # Passage-only input: no "skill not used" limitations are added in front of the model's own.
+        result, _ = self.run_with(long, evidence=evidence_for("MSFT"), tools=[])
         self.assertEqual(len(result["risks"]), 5)
         self.assertEqual(len(result["limitations"]), 5)
         for text in result["risks"] + result["limitations"]:
@@ -182,7 +254,7 @@ class AnalystTest(unittest.TestCase):
             self.assertTrue(text.endswith("…"))
 
     def test_success_with_no_findings_is_still_rejected(self):
-        bad = card("MSFT")
+        bad = model_card("MSFT")
         bad["findings"] = []
         with self.assertRaises(AgentError) as ctx:
             self.run_with(bad)
@@ -194,13 +266,18 @@ class AnalystTest(unittest.TestCase):
         self.assertEqual(len(trim("x" * 50, 10)), 10)
         self.assertEqual(first([1, 2, 3, 4], 2), [1, 2])
 
-    def test_system_prompt_states_the_output_limits(self):
+    def test_system_prompt_states_the_output_limits_and_rating_rules(self):
         prompt = analyst.SYSTEM_PROMPT
         self.assertIn("1 to 8 findings", prompt)
         self.assertIn("600 characters", prompt)
         self.assertIn("at most 5 risks", prompt)
         self.assertIn("at most 5 limitations", prompt)
         self.assertIn("Write one finding per skill when its data is supplied", prompt)
+        self.assertIn("Python derives the rating", prompt)
+        self.assertIn("at most 200 characters", prompt)
+        self.assertIn("at most 300 characters", prompt)
+        self.assertIn("at most 250 characters", prompt)
+        self.assertIn("mixed is for evidence that really points both ways", prompt)
         self.assertEqual(analyst.ANALYST_SCHEMA["properties"]["findings"]["maxItems"], 8)
 
     def test_skill_of_maps_citation_prefixes(self):
@@ -212,9 +289,9 @@ class AnalystTest(unittest.TestCase):
         self.assertIsNone(analyst.skill_of("tool:prices:MSFT"))
 
     def test_invalid_card_then_valid_card_succeeds_with_two_calls(self):
-        bad = card("MSFT")
+        bad = model_card("MSFT")
         bad["findings"][0]["citations"] = ["doc:MSFT:99"]
-        good = card("MSFT")
+        good = model_card("MSFT", judgements={"news": "negative", "market_context": "negative"})
         users = []
 
         def responder(role, system, user):
@@ -222,8 +299,8 @@ class AnalystTest(unittest.TestCase):
             return bad if len(users) == 1 else good
 
         llm = FixtureLLM(responder)
-        result = analyst.run_analyst(llm, "MSFT", "Microsoft", evidence_for("MSFT"), tools_for("MSFT"))
-        self.assertEqual(result["stance"], "BUY")
+        result = analyst.run_analyst(llm, "MSFT", "Microsoft", full_evidence("MSFT"), full_tools("MSFT"))
+        self.assertEqual(result["stance"], "HOLD")
         self.assertEqual(llm.calls, ["analyst", "analyst"])
         self.assertNotIn("previous_error", users[0])
         self.assertIn("doc:MSFT:99", users[1]["previous_error"])
@@ -233,30 +310,313 @@ class AnalystTest(unittest.TestCase):
         result = analyst.run_analyst(llm, "MSFT", "Microsoft", [], [])
         self.assertEqual(result["status"], "insufficient_evidence")
         self.assertEqual(result["stance"], "AVOID")
+        self.assertEqual(result["confidence"], "low")
         self.assertEqual(result["findings"], [])
+        self.assertEqual({a["judgement"] for a in result["areas"].values()}, {"no_data"})
+        self.assertEqual(result["rating_reason"], "Avoid: no evidence was supplied.")
         self.assertEqual(llm.calls, [])
 
 
-def news_item(symbol="MSFT"):
-    return {"id": f"news:{symbol}:1", "skill": "news", "text": "Headline. Summary.",
-            "source": {"kind": "news", "publisher": "CNBC", "published": "2025-12-30",
-                       "headline": "Headline", "url": "https://example.com/1"}}
+class RatingRuleTest(unittest.TestCase):
+    """Pure rules in rating.py: every boundary of the stance, confidence and reason rules."""
+
+    @staticmethod
+    def areas(fundamentals="mixed", news="mixed", technicals="mixed", market_context="mixed"):
+        return {"fundamentals": fundamentals, "news": news, "technicals": technicals,
+                "market_context": market_context}
+
+    def test_two_positive_areas_is_hold(self):
+        areas = self.areas(fundamentals="positive", news="positive")
+        self.assertEqual(rating.derive_stance(areas, None), "HOLD")
+        self.assertEqual(rating.rating_reason(areas, None, "HOLD"), "Hold: only 2 of 4 areas are positive.")
+
+    def test_three_positive_areas_with_fundamentals_is_buy(self):
+        areas = self.areas(fundamentals="positive", news="positive", technicals="positive")
+        self.assertEqual(rating.derive_stance(areas, None), "BUY")
+
+    def test_three_positive_areas_without_fundamentals_positive_is_hold(self):
+        areas = self.areas(fundamentals="mixed", news="positive", technicals="positive", market_context="positive")
+        self.assertEqual(rating.derive_stance(areas, None), "HOLD")
+        self.assertEqual(rating.rating_reason(areas, None, "HOLD"),
+                         "Hold: 3 of 4 areas are positive, but fundamentals are mixed.")
+
+    def test_three_positive_with_fundamentals_no_data_is_hold_and_says_no_data(self):
+        areas = self.areas(fundamentals="no_data", news="positive", technicals="positive", market_context="positive")
+        self.assertEqual(rating.derive_stance(areas, None), "HOLD")
+        self.assertEqual(rating.rating_reason(areas, None, "HOLD"),
+                         "Hold: 3 of 4 areas are positive, but fundamentals have no data.")
+
+    def test_serious_risk_overrides_buy(self):
+        areas = self.areas(fundamentals="positive", news="positive", technicals="positive", market_context="positive")
+        risk = {"text": "Going-concern doubt.", "citations": ["doc:MSFT:1"]}
+        self.assertEqual(rating.derive_stance(areas, risk), "AVOID")
+        self.assertEqual(rating.rating_reason(areas, risk, "AVOID"), "Avoid: a serious risk is reported.")
+
+    def test_negative_fundamentals_is_avoid_even_with_other_positives(self):
+        areas = self.areas(fundamentals="negative", news="positive", technicals="positive", market_context="positive")
+        self.assertEqual(rating.derive_stance(areas, None), "AVOID")
+        self.assertEqual(rating.rating_reason(areas, None, "AVOID"), "Avoid: fundamentals are negative.")
+
+    def test_negative_fundamentals_and_serious_risk_name_both(self):
+        areas = self.areas(fundamentals="negative")
+        risk = {"text": "Fraud inquiry.", "citations": ["doc:MSFT:1"]}
+        self.assertEqual(rating.rating_reason(areas, risk, "AVOID"),
+                         "Avoid: fundamentals are negative and a serious risk is reported.")
+
+    def test_negative_non_fundamental_areas_do_not_avoid(self):
+        areas = self.areas(fundamentals="positive", news="negative", technicals="negative", market_context="negative")
+        self.assertEqual(rating.derive_stance(areas, None), "HOLD")
+
+    def test_no_area_positive_is_hold_with_plain_reason(self):
+        areas = self.areas(fundamentals="mixed")
+        self.assertEqual(rating.rating_reason(areas, None, "HOLD"), "Hold: no area is positive.")
+
+    def test_one_positive_area_uses_singular_verb(self):
+        areas = self.areas(news="positive")
+        self.assertEqual(rating.rating_reason(areas, None, "HOLD"), "Hold: only 1 of 4 areas is positive.")
+
+    def test_buy_reason_names_the_positive_areas(self):
+        areas = self.areas(fundamentals="positive", news="positive", technicals="positive", market_context="positive")
+        self.assertEqual(rating.rating_reason(areas, None, "BUY"),
+                         "Buy: fundamentals, news, price trend and market are positive, with no serious risk.")
+
+    def test_confidence_two_or_more_no_data_is_low(self):
+        self.assertEqual(rating.derive_confidence(self.areas(news="no_data", technicals="no_data")), "low")
+        self.assertEqual(rating.derive_confidence(self.areas(
+            fundamentals="no_data", news="no_data", technicals="no_data", market_context="no_data")), "low")
+
+    def test_confidence_one_no_data_is_never_high_even_with_three_same(self):
+        areas = self.areas(fundamentals="positive", news="positive", technicals="positive", market_context="no_data")
+        self.assertEqual(rating.derive_confidence(areas), "medium")
+
+    def test_confidence_all_have_data_and_three_share_a_judgement_is_high(self):
+        self.assertEqual(rating.derive_confidence(self.areas(
+            fundamentals="positive", news="positive", technicals="positive", market_context="positive")), "high")
+        self.assertEqual(rating.derive_confidence(self.areas(
+            fundamentals="positive", news="mixed", technicals="mixed", market_context="mixed")), "high")
+
+    def test_confidence_two_two_split_or_all_different_is_medium(self):
+        self.assertEqual(rating.derive_confidence(self.areas(
+            fundamentals="positive", news="positive", technicals="negative", market_context="negative")), "medium")
+        self.assertEqual(rating.derive_confidence(self.areas(
+            fundamentals="positive", news="mixed", technicals="negative", market_context="positive")), "medium")
 
 
-def fundamentals_item(symbol="MSFT", has_data=True):
-    metrics = {"revenue_latest": 281724000000.0, "revenue_growth": 0.15} if has_data else {
-        "revenue_latest": None, "revenue_growth": None}
-    return {"id": f"tool:fundamentals:{symbol}", "skill": "fundamentals", "latest_period_end": "2025-06-30",
-            "prior_period_end": "2024-06-30", "filed": "2025-07-30", **metrics,
-            "unavailable": [] if has_data else ["revenue_latest", "revenue_growth"]}
+class FixedJudgementTest(unittest.TestCase):
+    """technicals and market_context follow fixed number rules; equality is never above or below."""
+
+    def technicals(self, **values):
+        fixed = rating.fixed_judgement("technicals", [technicals_item(**values)])
+        return None if fixed is None else fixed[0]
+
+    def test_above_both_averages_with_positive_six_month_return_is_positive(self):
+        self.assertEqual(self.technicals(last_close=110.0, sma_50=100.0, sma_200=90.0, return_6m=0.05), "positive")
+
+    def test_below_both_averages_with_negative_six_month_return_is_negative(self):
+        self.assertEqual(self.technicals(last_close=80.0, sma_50=100.0, sma_200=90.0, return_6m=-0.1), "negative")
+
+    def test_last_close_equal_to_an_average_is_not_above(self):
+        self.assertEqual(self.technicals(last_close=100.0, sma_50=100.0, sma_200=90.0, return_6m=0.1), "mixed")
+        self.assertEqual(self.technicals(last_close=80.0, sma_50=100.0, sma_200=80.0, return_6m=-0.1), "mixed")
+
+    def test_zero_six_month_return_is_neither_positive_nor_negative(self):
+        self.assertEqual(self.technicals(last_close=110.0, sma_50=100.0, sma_200=90.0, return_6m=0.0), "mixed")
+        self.assertEqual(self.technicals(last_close=80.0, sma_50=100.0, sma_200=90.0, return_6m=0.0), "mixed")
+
+    def test_above_both_but_negative_return_is_mixed(self):
+        self.assertEqual(self.technicals(last_close=110.0, sma_50=100.0, sma_200=90.0, return_6m=-0.01), "mixed")
+
+    def test_between_the_averages_is_mixed(self):
+        self.assertEqual(self.technicals(last_close=95.0, sma_50=100.0, sma_200=90.0, return_6m=0.2), "mixed")
+
+    def test_missing_value_returns_none_so_model_judgement_stands(self):
+        self.assertIsNone(self.technicals(last_close=110.0, sma_50=100.0, sma_200=None, return_6m=0.05))
+        self.assertIsNone(self.technicals(last_close=110.0, sma_50=100.0, sma_200=90.0, return_6m=None))
+        self.assertIsNone(rating.fixed_judgement("technicals", [{"skill": "technicals", "last_close": 1.0}]))
+        self.assertIsNone(rating.fixed_judgement("technicals", []))
+
+    def test_sentence_carries_the_numbers(self):
+        judgement, sentence = rating.fixed_judgement("technicals", [technicals_item(
+            last_close=110.0, sma_50=100.0, sma_200=90.0, return_6m=0.05)])
+        self.assertEqual(judgement, "positive")
+        self.assertIn("110.00 is above the 50-day average 100.00", sentence)
+        self.assertIn("+5.0%", sentence)
+
+    def market(self, vs_spy, vs_universe):
+        return rating.fixed_judgement("market_context", [market_item(
+            excess_return_vs_benchmark=vs_spy, excess_return_vs_universe=vs_universe)])
+
+    def test_market_ahead_of_both_is_positive_and_behind_both_is_negative(self):
+        self.assertEqual(self.market(0.1, 0.05)[0], "positive")
+        self.assertEqual(self.market(-0.1, -0.05)[0], "negative")
+
+    def test_market_ahead_of_one_only_is_mixed(self):
+        self.assertEqual(self.market(0.1, -0.02)[0], "mixed")
+        self.assertEqual(self.market(-0.02, 0.1)[0], "mixed")
+
+    def test_market_exact_zero_is_not_ahead_or_behind(self):
+        self.assertEqual(self.market(0.0, 0.05)[0], "mixed")
+        self.assertEqual(self.market(-0.05, 0.0)[0], "mixed")
+
+    def test_market_missing_benchmark_returns_none(self):
+        self.assertIsNone(self.market(None, 0.05))
+        self.assertIsNone(rating.fixed_judgement("market_context", [market_item()]))
+
+    def test_other_areas_have_no_fixed_rule(self):
+        self.assertIsNone(rating.fixed_judgement("news", [news_item()]))
+        self.assertIsNone(rating.fixed_judgement("fundamentals", [fundamentals_item()]))
 
 
-def technicals_item(symbol="MSFT"):
-    return {"id": f"tool:technicals:{symbol}", "skill": "technicals", "observation_count": 260, "last_close": 400.0}
+class AreaRuleTest(unittest.TestCase):
+    """validate_card: forced and rejected no_data, Python overrides, serious_risk citations, field limits."""
 
+    def run_card(self, output, evidence, tools, llm=None):
+        llm = llm or FixtureLLM(lambda role, system, user: output)
+        return analyst.run_analyst(llm, "MSFT", "Microsoft", evidence, tools), llm
 
-def market_item(symbol="MSFT"):
-    return {"id": f"tool:market:{symbol}", "skill": "market_context", "sector": "Technology", "beta": 1.1}
+    def test_supplied_area_judged_no_data_is_rejected_then_retried(self):
+        bad = model_card("MSFT", judgements={"news": "no_data"})
+        good = model_card("MSFT")
+        users = []
+
+        def responder(role, system, user):
+            users.append(json.loads(user))
+            return bad if len(users) == 1 else good
+
+        llm = FixtureLLM(responder)
+        result, _ = self.run_card(None, full_evidence(), full_tools(), llm=llm)
+        self.assertEqual(llm.calls, ["analyst", "analyst"])
+        self.assertIn("news was supplied but judged no_data", users[1]["previous_error"])
+        self.assertEqual(result["areas"]["news"]["judgement"], "positive")
+
+    def test_supplied_no_data_twice_fails_with_invalid_research(self):
+        bad = model_card("MSFT", judgements={"news": "no_data"})
+        llm = FixtureLLM(lambda role, system, user: bad)
+        with self.assertRaises(AgentError) as ctx:
+            analyst.run_analyst(llm, "MSFT", "Microsoft", full_evidence(), full_tools())
+        self.assertEqual(ctx.exception.status, "invalid_research")
+        self.assertEqual(llm.calls, ["analyst", "analyst"])
+
+    def test_unsupplied_area_is_forced_to_no_data_and_counts_only_supplied(self):
+        # Only the 10-K passage (fundamentals) is supplied: news, technicals and market_context are forced.
+        result, _ = self.run_card(model_card("MSFT"), evidence_for("MSFT"), [])
+        self.assertEqual(result["areas"]["fundamentals"]["judgement"], "positive")
+        for area in ("news", "technicals", "market_context"):
+            self.assertEqual(result["areas"][area], {"judgement": "no_data", "why": analyst.NO_DATA_WHY})
+        self.assertEqual(result["confidence"], "low")
+        self.assertEqual(result["stance"], "HOLD")
+        self.assertEqual(result["rating_reason"], "Hold: only 1 of 4 areas is positive.")
+
+    def test_fundamentals_tool_with_no_metrics_and_no_passages_is_forced_no_data(self):
+        output = model_card("MSFT")
+        output["findings"] = [{"skill": "news", "text": "Synthetic.", "citations": ["news:MSFT:1"]}]
+        result, _ = self.run_card(output, [news_item()], [fundamentals_item(has_data=False), technicals_item()])
+        self.assertEqual(result["areas"]["fundamentals"]["judgement"], "no_data")
+        self.assertEqual(result["areas"]["news"]["judgement"], "positive")
+
+    def test_fixed_rule_overrides_model_and_writes_python_sentence(self):
+        output = model_card("MSFT", judgements={"technicals": "negative"})
+        tools = [technicals_item(last_close=110.0, sma_50=100.0, sma_200=90.0, return_6m=0.05)]
+        result, _ = self.run_card(output, full_evidence(), tools + [fundamentals_item(), market_item()])
+        technicals = result["areas"]["technicals"]
+        self.assertEqual(technicals["judgement"], "positive")
+        self.assertIn("110.00 is above the 50-day average 100.00", technicals["why"])
+        self.assertNotIn("Synthetic technicals reason.", technicals["why"])
+
+    def test_fixed_rule_agreeing_with_model_keeps_model_why(self):
+        output = model_card("MSFT", judgements={"technicals": "positive"})
+        tools = [technicals_item(last_close=110.0, sma_50=100.0, sma_200=90.0, return_6m=0.05)]
+        result, _ = self.run_card(output, full_evidence(), tools + [fundamentals_item(), market_item()])
+        self.assertEqual(result["areas"]["technicals"], {"judgement": "positive",
+                                                          "why": "Synthetic technicals reason."})
+
+    def test_equal_to_average_overrides_model_positive_to_mixed(self):
+        output = model_card("MSFT", judgements={"technicals": "positive"})
+        tools = [technicals_item(last_close=100.0, sma_50=100.0, sma_200=90.0, return_6m=0.1)]
+        result, _ = self.run_card(output, full_evidence(), tools + [fundamentals_item(), market_item()])
+        self.assertEqual(result["areas"]["technicals"]["judgement"], "mixed")
+
+    def test_missing_technical_value_keeps_model_judgement(self):
+        output = model_card("MSFT", judgements={"technicals": "negative"})
+        tools = [technicals_item(last_close=110.0, sma_50=100.0, return_6m=0.05)]
+        result, _ = self.run_card(output, full_evidence(), tools + [fundamentals_item(), market_item()])
+        self.assertEqual(result["areas"]["technicals"], {"judgement": "negative",
+                                                          "why": "Synthetic technicals reason."})
+
+    def test_market_fixed_rule_overrides_model(self):
+        output = model_card("MSFT", judgements={"market_context": "positive"})
+        tools = [technicals_item(), fundamentals_item(),
+                 market_item(excess_return_vs_benchmark=-0.1, excess_return_vs_universe=-0.2)]
+        result, _ = self.run_card(output, full_evidence(), tools)
+        self.assertEqual(result["areas"]["market_context"]["judgement"], "negative")
+        self.assertIn("-10.0%", result["areas"]["market_context"]["why"])
+
+    def test_missing_market_benchmark_keeps_model_judgement(self):
+        output = model_card("MSFT", judgements={"market_context": "mixed"})
+        result, _ = self.run_card(output, full_evidence(), full_tools())
+        self.assertEqual(result["areas"]["market_context"]["judgement"], "mixed")
+        self.assertEqual(result["areas"]["market_context"]["why"], "Synthetic market_context reason.")
+
+    def test_serious_risk_with_supplied_citation_forces_avoid(self):
+        risk = {"text": "Credible going-concern doubt in the latest 10-K.", "citations": ["doc:MSFT:1"]}
+        result, _ = self.run_card(model_card("MSFT", serious_risk=risk), full_evidence(), full_tools())
+        self.assertEqual(result["serious_risk"], risk)
+        self.assertEqual(result["stance"], "AVOID")
+        self.assertEqual(result["rating_reason"], "Avoid: a serious risk is reported.")
+
+    def test_serious_risk_citing_unsupplied_id_is_rejected_then_retried(self):
+        risk = {"text": "Fraud inquiry.", "citations": ["doc:MSFT:99"]}
+        llm = FixtureLLM(lambda role, system, user: model_card("MSFT", serious_risk=risk))
+        with self.assertRaises(AgentError) as ctx:
+            analyst.run_analyst(llm, "MSFT", "Microsoft", full_evidence(), full_tools())
+        self.assertEqual(ctx.exception.status, "invalid_research")
+        self.assertEqual(llm.calls, ["analyst", "analyst"])
+
+    def test_serious_risk_without_citations_is_rejected(self):
+        bad = model_card("MSFT", serious_risk={"text": "Fraud inquiry.", "citations": []})
+        with self.assertRaises(AgentError):
+            self.run_card(bad, full_evidence(), full_tools())
+
+    def test_serious_risk_with_extra_field_is_rejected(self):
+        bad = model_card("MSFT", serious_risk={"text": "Fraud.", "citations": ["doc:MSFT:1"], "severity": "high"})
+        with self.assertRaises(AgentError):
+            self.run_card(bad, full_evidence(), full_tools())
+
+    def test_serious_risk_text_is_trimmed_to_300(self):
+        risk = {"text": "Litigation risk. " * 40, "citations": ["doc:MSFT:1"]}
+        result, _ = self.run_card(model_card("MSFT", serious_risk=risk), full_evidence(), full_tools())
+        self.assertLessEqual(len(result["serious_risk"]["text"]), 300)
+
+    def test_would_change_is_required_and_trimmed_to_250(self):
+        empty = model_card("MSFT")
+        empty["would_change"] = "   "
+        with self.assertRaises(AgentError):
+            self.run_card(empty, full_evidence(), full_tools())
+        long = model_card("MSFT")
+        long["would_change"] = "A new filing. " * 40
+        result, _ = self.run_card(long, full_evidence(), full_tools())
+        self.assertLessEqual(len(result["would_change"]), 250)
+
+    def test_area_why_is_trimmed_to_200(self):
+        output = model_card("MSFT")
+        output["areas"]["news"]["why"] = "Headlines are favourable. " * 20
+        result, _ = self.run_card(output, full_evidence(), full_tools())
+        self.assertLessEqual(len(result["areas"]["news"]["why"]), 200)
+
+    def test_missing_area_or_unknown_judgement_is_rejected(self):
+        missing = model_card("MSFT")
+        del missing["areas"]["market_context"]
+        with self.assertRaises(AgentError):
+            self.run_card(missing, full_evidence(), full_tools())
+        unknown = model_card("MSFT", judgements={"news": "good"})
+        with self.assertRaises(AgentError):
+            self.run_card(unknown, full_evidence(), full_tools())
+
+    def test_fixed_rule_sentence_is_not_used_for_unsupplied_areas(self):
+        # market_context is unsupplied here, so the tool values are not read at all.
+        output = model_card("MSFT", judgements={"market_context": "positive"})
+        result, _ = self.run_card(output, evidence_for("MSFT"), [fundamentals_item(), technicals_item()])
+        self.assertEqual(result["areas"]["market_context"], {"judgement": "no_data", "why": analyst.NO_DATA_WHY})
 
 
 class CoverageRuleTest(unittest.TestCase):
@@ -269,7 +629,7 @@ class CoverageRuleTest(unittest.TestCase):
     def card_with_skills(self, skills, limitations=None):
         citation = {"fundamentals": "doc:MSFT:1", "news": "news:MSFT:1",
                     "technicals": "tool:technicals:MSFT", "market_context": "tool:market:MSFT"}
-        output = card("MSFT")
+        output = model_card("MSFT")
         output["findings"] = [
             {"skill": skill, "text": "Synthetic finding.", "citations": [citation[skill]]} for skill in skills
         ]
@@ -308,6 +668,108 @@ class CoverageRuleTest(unittest.TestCase):
         output = self.card_with_skills(["technicals"])
         result = self.run_card(output, evidence_for("MSFT"), [fundamentals_item(has_data=False), technicals_item()])
         self.assertNotIn("fundamentals skill not used", result["limitations"])
+
+
+def fundamentals_values(rev_latest, rev_prior, ni_latest, ni_prior):
+    return [{"id": "tool:fundamentals:MSFT", "skill": "fundamentals", "revenue_latest": rev_latest,
+             "revenue_prior": rev_prior, "net_income_latest": ni_latest, "net_income_prior": ni_prior}]
+
+
+class FundamentalsRuleTest(unittest.TestCase):
+    """Python's fundamentals judgement from hand-made revenue and net income values."""
+
+    def fixed(self, model, rev_latest, rev_prior, ni_latest, ni_prior):
+        return rating.fixed_fundamentals(model, fundamentals_values(rev_latest, rev_prior, ni_latest, ni_prior))
+
+    def test_xom_like_both_falling_is_negative_even_with_model_mixed(self):
+        # Revenue -5.0%, net income -14.4%: the model said mixed because debt is low.
+        judgement, why = self.fixed("mixed", 95.0, 100.0, 85.6, 100.0)
+        self.assertEqual(judgement, "negative")
+        self.assertEqual(why, "Revenue fell 5.0% and net income fell 14.4% from the year before.")
+
+    def test_cvx_like_both_falling_is_negative_and_overrides_positive(self):
+        judgement, why = self.fixed("positive", 93.2, 100.0, 69.6, 100.0)
+        self.assertEqual(judgement, "negative")
+        self.assertEqual(why, "Revenue fell 6.8% and net income fell 30.4% from the year before.")
+
+    def test_loss_is_always_negative_even_when_revenue_grows(self):
+        judgement, why = self.fixed("positive", 110.0, 100.0, -50.0, 20.0)
+        self.assertEqual(judgement, "negative")
+        self.assertIn("Revenue rose 10.0%", why)
+        self.assertTrue(why.endswith("Net income is negative in the latest year."))
+
+    def test_loss_with_missing_prior_is_negative_with_short_reason(self):
+        judgement, why = rating.fixed_fundamentals("positive", fundamentals_values(110.0, None, -50.0, None))
+        self.assertEqual(judgement, "negative")
+        self.assertEqual(why, "Net income is negative in the latest year.")
+
+    def test_both_higher_and_no_loss_keeps_model_positive_with_its_own_why(self):
+        self.assertIsNone(self.fixed("positive", 110.0, 100.0, 15.0, 10.0))
+
+    def test_both_higher_and_no_loss_keeps_model_mixed_when_debt_is_a_concern(self):
+        self.assertIsNone(self.fixed("mixed", 110.0, 100.0, 15.0, 10.0))
+
+    def test_both_higher_but_model_negative_becomes_mixed_with_python_reason(self):
+        judgement, why = self.fixed("negative", 110.0, 100.0, 15.0, 10.0)
+        self.assertEqual(judgement, "mixed")
+        self.assertEqual(why, "Revenue rose 10.0% and net income rose 50.0% from the year before.")
+
+    def test_revenue_up_net_income_down_is_mixed(self):
+        judgement, why = self.fixed("positive", 110.0, 100.0, 8.0, 10.0)
+        self.assertEqual(judgement, "mixed")
+        self.assertEqual(why, "Revenue rose 10.0% and net income fell 20.0% from the year before.")
+
+    def test_unchanged_revenue_with_rising_net_income_is_mixed(self):
+        judgement, why = self.fixed("positive", 100.0, 100.0, 12.0, 10.0)
+        self.assertEqual(judgement, "mixed")
+        self.assertEqual(why, "Revenue was unchanged and net income rose 20.0% from the year before.")
+
+    def test_equal_values_are_mixed_not_negative(self):
+        judgement, why = self.fixed("negative", 100.0, 100.0, 10.0, 10.0)
+        self.assertEqual(judgement, "mixed")
+        self.assertEqual(why, "Revenue was unchanged and net income was unchanged from the year before.")
+
+    def test_missing_value_with_model_positive_becomes_mixed(self):
+        judgement, why = self.fixed("positive", 110.0, None, 15.0, 10.0)
+        self.assertEqual(judgement, "mixed")
+        self.assertEqual(why, "Revenue or net income growth cannot be shown from the supplied figures.")
+
+    def test_missing_value_keeps_model_mixed_and_negative(self):
+        self.assertIsNone(self.fixed("mixed", 110.0, None, 15.0, 10.0))
+        self.assertIsNone(self.fixed("negative", None, 100.0, 15.0, 10.0))
+
+    def test_zero_prior_means_growth_cannot_be_shown(self):
+        self.assertEqual(self.fixed("positive", 110.0, 0.0, 15.0, 10.0)[0], "mixed")
+
+    def test_no_fundamentals_tool_keeps_model(self):
+        self.assertIsNone(rating.fixed_fundamentals("positive", []))
+
+    def test_analyst_end_to_end_xom_like_card_is_avoid(self):
+        output = model_card("MSFT", judgements={"fundamentals": "positive"})
+        tools = fundamentals_values(95.0, 100.0, 85.6, 100.0) + [technicals_item(), market_item()]
+        result = analyst.run_analyst(FixtureLLM(lambda role, system, user: output), "MSFT", "Microsoft",
+                                     full_evidence(), tools)
+        self.assertEqual(result["areas"]["fundamentals"]["judgement"], "negative")
+        self.assertEqual(result["stance"], "AVOID")
+        self.assertEqual(result["rating_reason"], "Avoid: fundamentals are negative.")
+
+
+class FixtureRatingTest(unittest.TestCase):
+    """The offline default responder yields a valid card per company, with a BUY and a HOLD among the three."""
+
+    def test_fixture_cards_validate_and_match_the_fixture_stances(self):
+        from backend.app.v2 import fixture_data
+        evidence = fixture_data.evidence()
+        tools = fixture_data.price_statistics()["tools"]
+        stances = {}
+        for symbol in fixture_data.SYMBOLS:
+            llm = FixtureLLM(fixture_data.default_responder)
+            result = analyst.run_analyst(llm, symbol, symbol, evidence[symbol], tools[symbol])
+            stances[symbol] = result["stance"]
+            self.assertEqual(result["status"], "success")
+            self.assertEqual(result["stance"], fixture_data.STANCES[symbol])
+        self.assertIn("BUY", stances.values())
+        self.assertIn("HOLD", stances.values())
 
 
 class EligibilityTest(unittest.TestCase):
@@ -873,6 +1335,74 @@ class ReportTest(unittest.TestCase):
         self.assertIsNone(data["critic"]["checks"])
         self.assertIsNone(data["data_sources"])
         self.assertEqual(list(data["research"][0]["findings_by_skill"]), ["fundamentals"])
+        self.assertIsNone(data["research"][0]["areas"])
+        self.assertIsNone(data["research"][0]["serious_risk"])
+        self.assertIsNone(data["research"][0]["would_change"])
+        self.assertIsNone(data["research"][0]["rating_reason"])
+
+    def test_report_carries_rating_fields_from_a_new_card(self):
+        risk = {"text": "Credible going-concern doubt.", "citations": ["doc:MSFT:1"]}
+        new_card = analyst.run_analyst(
+            FixtureLLM(lambda role, system, user: model_card("MSFT", serious_risk=risk)),
+            "MSFT", "Microsoft", full_evidence("MSFT"), full_tools("MSFT"))
+        allocation = allocation_for()
+        cards = {s: card(s) for s in INDEX}
+        cards["MSFT"] = new_card
+        state = {
+            "profile": "moderate", "as_of": AS_OF.isoformat(), "symbols": INDEX, "cards": cards,
+            "eligibility": {"eligible": INDEX, "excluded": {}}, "allocation": allocation,
+            "rationale": fake_rationale(allocation["weights"]),
+            "critic": {"decision": "APPROVE", "target": None, "feedback": ""}, "book": None,
+        }
+        row = report.build_report(state)["research"][0]
+        self.assertEqual(row["stance"], "AVOID")
+        self.assertEqual(row["rating_reason"], "Avoid: a serious risk is reported.")
+        self.assertEqual(row["serious_risk"], risk)
+        self.assertEqual(row["would_change"], "Synthetic new evidence.")
+        self.assertEqual(row["areas"]["news"]["judgement"], "positive")
+
+
+class CriticRatingPayloadTest(unittest.TestCase):
+    """The critic is told the rating is derived, and receives the areas, serious_risk and rating_reason."""
+
+    def captured_user_payload(self, cards):
+        allocation = allocation_for()
+        captured = {}
+
+        def responder(role, system, user):
+            captured["system"] = system
+            captured["payload"] = json.loads(user)
+            return {"decision": "APPROVE", "target": None, "feedback": "", "notes": [], "checks": passing_checks()}
+
+        critic.review(FixtureLLM(responder), cards, {s: evidence_for(s) for s in INDEX},
+                      {s: tools_for(s) for s in INDEX}, allocation, fake_rationale(allocation["weights"]), False)
+        return captured
+
+    def test_payload_carries_areas_serious_risk_and_reason(self):
+        cards = {s: analyst.run_analyst(
+            FixtureLLM(lambda role, system, user: model_card(s)), s, s, full_evidence(s), full_tools(s))
+            for s in INDEX}
+        captured = self.captured_user_payload(cards)
+        rating_view = captured["payload"]["research"]["MSFT"]["rating"]
+        self.assertEqual(rating_view["stance"], "BUY")
+        self.assertEqual(rating_view["confidence"], "high")
+        self.assertEqual(rating_view["rating_reason"],
+                         "Buy: fundamentals, news, price trend and market are positive, with no serious risk.")
+        self.assertEqual(rating_view["areas"]["news"]["judgement"], "positive")
+        self.assertIsNone(rating_view["serious_risk"])
+
+    def test_old_card_without_rating_fields_still_reviews(self):
+        cards = {s: card(s) for s in INDEX}
+        captured = self.captured_user_payload(cards)
+        rating_view = captured["payload"]["research"]["MSFT"]["rating"]
+        self.assertEqual(rating_view["stance"], "BUY")
+        self.assertIsNone(rating_view["areas"])
+        self.assertIsNone(rating_view["rating_reason"])
+
+    def test_system_prompt_says_stance_is_derived_and_checks_each_area(self):
+        captured = self.captured_user_payload({s: card(s) for s in INDEX})
+        self.assertIn("derived by fixed rules in Python", captured["system"])
+        self.assertIn("stance_consistency (each area judgement fits its findings", captured["system"])
 
 
 if __name__ == "__main__":

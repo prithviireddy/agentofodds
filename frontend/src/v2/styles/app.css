@@ -1,0 +1,984 @@
+/* Agent of Odds desktop dashboard: tokens, shell and shared parts (FEAT-0009, frontend/DESIGN.md).
+   Page-specific styles live in their own files under styles/. Desktop only (1200px and wider). */
+
+:root {
+  --bg: #000000;
+  --panel: #000000;
+  --raise: #1c1c1c;
+  --line: #2e2e2e;
+  --ink: #f2f2f2;
+  --muted: #a6a6a6;
+  --up: #2ba89a;
+  --down: #ee6a55;
+  --act: #f4b740;
+  --act-text: #f4b740;
+  --act-ink: #1b1403;
+  --link: #86b8ff;
+  --r: 8px;
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: #edf1f6;
+  --panel: #ffffff;
+  --raise: #e4ebf4;
+  --line: #d2dbe6;
+  --ink: #14233a;
+  --muted: #55677f;
+  --up: #0a7f78;
+  --down: #c8402f;
+  --act: #f4b740;
+  --act-text: #8a5a00;
+  --act-ink: #1b1403;
+  --link: #1f5fbf;
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    400 14px/1.45 Figtree,
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+a {
+  color: var(--link);
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+figure {
+  margin: 0;
+}
+
+h1 {
+  font-size: 22px;
+  line-height: 1.2;
+  font-weight: 700;
+}
+
+h2 {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+h3 {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: 8px;
+  top: -40px;
+  background: var(--act);
+  color: var(--act-ink);
+  padding: 8px 12px;
+  border-radius: var(--r);
+  z-index: 50;
+}
+
+.skip-link:focus {
+  top: 8px;
+}
+
+/* Text helpers */
+.m {
+  color: var(--muted);
+}
+.s {
+  font-size: 12.5px;
+}
+.b {
+  font-weight: 700;
+}
+.up {
+  color: var(--up);
+}
+.down {
+  color: var(--down);
+}
+.flat {
+  color: var(--muted);
+}
+.act-text {
+  color: var(--act-text);
+}
+.num {
+  text-align: right;
+}
+.big {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.mid {
+  font-size: 19px;
+  font-weight: 700;
+}
+.nowrap {
+  white-space: nowrap;
+}
+
+/* Shell: sidebar, top bar, main column */
+.app {
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.side {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  border-right: 1px solid var(--line);
+  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--bg);
+}
+
+.brand {
+  font-size: 17px;
+  font-weight: 700;
+  padding: 4px 10px 16px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: var(--r);
+  color: var(--muted);
+  min-height: 42px;
+  text-decoration: none;
+  width: 100%;
+}
+
+.nav:hover {
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.nav[aria-current="page"] {
+  background: var(--raise);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.nav-mark {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--act-text);
+}
+
+.nav-mark::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--act);
+  animation: pulse 1.1s infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+.side-foot {
+  margin-top: auto;
+  display: grid;
+  gap: 14px;
+}
+
+.spend {
+  padding: 10px;
+  display: grid;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--raise);
+  overflow: hidden;
+}
+
+.track > span {
+  display: block;
+  height: 100%;
+  background: var(--muted);
+  border-radius: 3px;
+}
+
+.me {
+  border-top: 1px solid var(--line);
+  padding: 12px 10px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.me-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.main {
+  background: var(--panel);
+  min-width: 0;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 64px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.mk {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.mk::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: none;
+}
+
+.mk.is-open::before {
+  background: var(--up);
+}
+
+.topbar-spacer {
+  flex: 1;
+}
+
+.page {
+  min-width: 0;
+}
+
+/* Company search (top bar and any chooser): input plus a dropdown that closes on Escape or blur */
+.find {
+  position: relative;
+  flex: 0 1 340px;
+  min-width: 220px;
+}
+
+.find-input {
+  width: 100%;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg);
+  padding: 0 12px;
+}
+
+.find-input::placeholder {
+  color: var(--muted);
+}
+
+.find-panel {
+  position: absolute;
+  z-index: 20;
+  top: 46px;
+  left: 0;
+  right: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  max-height: 340px;
+  overflow: auto;
+  padding: 4px;
+  box-shadow: none;
+}
+
+.find-row {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 9px 10px;
+  border-radius: 6px;
+  text-decoration: none;
+  color: var(--ink);
+}
+
+.find-row:hover,
+.find-row:focus-visible,
+.find-row[aria-current="true"] {
+  background: var(--raise);
+}
+
+.find-symbol {
+  font-weight: 700;
+  min-width: 56px;
+}
+
+.find-name {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.find-empty {
+  padding: 12px;
+  color: var(--muted);
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: var(--r);
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--act);
+  color: var(--act-ink);
+}
+
+.btn-primary:not(:disabled):hover {
+  filter: brightness(1.06);
+}
+
+.btn-secondary {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.btn-secondary:not(:disabled):hover {
+  background: var(--raise);
+}
+
+.btn-link {
+  height: auto;
+  padding: 0;
+  color: var(--link);
+  font-weight: 600;
+}
+
+.btn-link:hover {
+  text-decoration: underline;
+}
+
+/* Segmented control (chart ranges, profiles) */
+.seg-control {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 2px;
+  gap: 2px;
+}
+
+.seg-control button {
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.seg-control button:hover {
+  color: var(--ink);
+}
+
+.seg-control button[aria-pressed="true"] {
+  background: var(--raise);
+  color: var(--ink);
+}
+
+/* Regions, page headers, empty states */
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.page-lead {
+  color: var(--muted);
+  margin-top: 4px;
+  max-width: 90ch;
+}
+
+.page-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex: none;
+}
+
+.region {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+
+.region-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.region-head h2 {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.region-note {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.region-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.empty {
+  padding: 28px 20px;
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  max-width: 70ch;
+}
+
+.empty-title {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.empty-body {
+  color: var(--muted);
+}
+
+/* Notices */
+.notice {
+  padding: 12px 14px;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.notice-error {
+  border-color: var(--down);
+}
+
+/* Rating: Buy teal circle, Hold amber square, Avoid red diamond; always with the word */
+.rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rating-mark {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--act);
+  flex: none;
+}
+
+.rating-buy .rating-mark {
+  background: var(--up);
+  border-radius: 50%;
+}
+
+.rating-avoid .rating-mark {
+  background: var(--down);
+  transform: rotate(45deg);
+}
+
+.rating-confidence {
+  font-weight: 400;
+  color: var(--muted);
+  margin-left: 4px;
+}
+
+/* Judgement: icon plus word */
+.judgement {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.judgement-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.judgement-positive {
+  color: var(--up);
+}
+
+.judgement-negative {
+  color: var(--down);
+}
+
+.judgement-mixed {
+  color: var(--act-text);
+}
+
+.judgement-no_data,
+.judgement-unknown {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* Status words with a dot */
+.status-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: none;
+}
+
+.status-text.is-good {
+  color: var(--up);
+}
+.status-text.is-good .status-dot {
+  background: var(--up);
+}
+.status-text.is-warn {
+  color: var(--act-text);
+}
+.status-text.is-warn .status-dot {
+  background: var(--act);
+}
+.status-text.is-bad {
+  color: var(--down);
+}
+.status-text.is-bad .status-dot {
+  background: var(--down);
+}
+
+/* Weight bars: scaled from the API's fraction */
+.bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--raise);
+  overflow: hidden;
+  min-width: 2px;
+}
+
+.bar > span {
+  display: block;
+  height: 100%;
+  background: var(--link);
+  border-radius: 3px;
+}
+
+.bar.is-muted > span {
+  background: var(--muted);
+}
+
+/* Tables (shared base; boards and pages add their own classes) */
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.tbl th {
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: left;
+  padding: 4px 8px 8px;
+  white-space: nowrap;
+}
+
+.tbl td {
+  padding: 9px 8px;
+  border-top: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.tbl th.num,
+.tbl td.num {
+  text-align: right;
+}
+
+.tbl td:first-child,
+.tbl th:first-child {
+  padding-left: 0;
+}
+
+.tbl td:last-child,
+.tbl th:last-child {
+  padding-right: 0;
+}
+
+.tbl-compact td,
+.tbl-compact th {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+/* Citations (kept from the earlier design) */
+.citations {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+  font-size: 12.5px;
+}
+
+.citations-label {
+  color: var(--muted);
+}
+
+.cite {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.cite-missing {
+  color: var(--muted);
+}
+
+.source-panel {
+  flex-basis: 100%;
+  display: grid;
+  gap: 6px;
+  background: var(--bg);
+  border-radius: var(--r);
+  padding: 12px 14px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+.source-text {
+  white-space: pre-wrap;
+}
+
+/* Stats used by the portfolio strip, usage and report */
+.stat-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 40px;
+}
+
+.stat {
+  display: grid;
+  gap: 2px;
+}
+
+.stat-label {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.stat-value {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.stat-note {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* Footer credit line */
+.credit {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* Signed-out layout header */
+.site-head {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: 64px;
+  padding: 0 28px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.site-head .brand {
+  padding: 0;
+}
+
+.site-head-links {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  margin-left: auto;
+}
+
+.site-head-links a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.site-head-links a[aria-current="page"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.site-head-links a:hover {
+  color: var(--ink);
+}
+
+.site-wrap {
+  min-height: 100vh;
+  background: var(--panel);
+}
+
+/* Motion: nothing moves by itself except the running mark and the board flash */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Printing: the report prints in black on white, without the shell */
+@media print {
+  .side,
+  .topbar,
+  .no-print {
+    display: none !important;
+  }
+
+  .app {
+    display: block;
+  }
+
+  html,
+  body,
+  .main,
+  .site-wrap {
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  .region,
+  .page-header {
+    border-color: #999 !important;
+  }
+
+  a {
+    color: #000 !important;
+    text-decoration: none;
+  }
+
+  .tbl td,
+  .tbl th {
+    color: #000;
+  }
+
+  .bar > span {
+    background: #555 !important;
+  }
+
+  .rating-mark,
+  .status-dot {
+    print-color-adjust: exact;
+  }
+}
+
+/* Page-level helpers used by the shell */
+.status {
+  padding: 24px 20px;
+  color: var(--muted);
+}
+
+.page-notice {
+  padding: 12px 20px 0;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  padding: 12px 20px;
+  color: var(--muted);
+  font-size: 12.5px;
+  border-top: 1px solid var(--line);
+}
+
+@media print {
+  .foot {
+    display: none;
+  }
+}
+
+/* Buttons inside the signed-out header keep their own text colour */
+.site-head-links .btn-primary {
+  color: var(--act-ink);
+}
+
+.site-head-links .btn-secondary {
+  color: var(--ink);
+}
+
+/* Citation links sit apart, so "10-K, Item 7" and the next link never read as one phrase */
+.cite-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+
+/* Theme switch: a 40px square icon button with a 1px border, the same stroke style as the sidebar icons */
+.icon-btn {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  color: var(--ink);
+  background: transparent;
+}
+
+.icon-btn:hover {
+  background: var(--raise);
+}
+
+.icon-btn .icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* Page not found (unknown address). */
+.not-found {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 16px 20px;
+}

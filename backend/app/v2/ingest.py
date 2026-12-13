@@ -17,15 +17,16 @@ from datetime import date, datetime, timedelta, timezone
 import psycopg
 
 from backend.app.llm.embeddings import FakeEmbedder, LiteLLMEmbedder, index_key
+from backend.app.llm import usage
 from backend.app.llm.port import LLMError
-from backend.app.v2 import db, settings, snapshot_data, universe
+from backend.app.v2 import db, market_hours, settings, snapshot_data, universe
 from backend.app.v2.passages import PassageStore, chunk_words
 from backend.app.v2.snapshots import SnapshotStore
 from backend.app.v2.sources import SourceError, finnhub, sec, yahoo
+from backend.app.v2.usage_store import UsageStore
 
 TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 HISTORY_PAD_DAYS = 7  # Yahoo's end date is exclusive; this keeps the fill session inside the download
-NEWS_FROM = "2025-12-01"  # Finnhub keeps about one year; December 2025 is saved before it rolls off
 
 
 def fetch_live(symbols: list[str], fetcher, snaps: SnapshotStore) -> dict[str, str]:
@@ -44,6 +45,20 @@ def fetch_live(symbols: list[str], fetcher, snaps: SnapshotStore) -> dict[str, s
         if errors:
             failures[symbol] = "; ".join(f"{exc.status}: {exc}" for exc in errors)
     return failures
+
+
+def live_refusal(now: datetime) -> str | None:
+    """Why a live price download must not run now, or None. The fill session must be complete (close plus 15 minutes):
+    an intraday price stored as the fill price would make the paper book wrong."""
+    fill = date.fromisoformat(universe.FILL_DATE)
+    ready = market_hours.complete_at(fill)
+    if ready is None:
+        return (f"The fill date {universe.FILL_DATE} is not a trading day, so it has no closing price. "
+                "Change fill_date in config/model_v2.toml.")
+    if now < ready:
+        return (f"The fill date {universe.FILL_DATE} session is not complete until {ready:%Y-%m-%d %H:%M %Z}. "
+                "Run the live price download after that time.")
+    return None
 
 
 def history_end() -> str:
@@ -116,7 +131,7 @@ def _fetch_sec(symbol: str, tickers: dict, tickers_bytes: bytes, fetcher, snaps:
 
 
 def news_live(symbols: list[str], key: str, snaps: SnapshotStore) -> dict[str, str]:
-    """Save raw Finnhub company news for NEWS_FROM..research cutoff date. Returns {symbol: failure}.
+    """Save raw Finnhub company news for universe.NEWS_FROM..research cutoff date. Returns {symbol: failure}.
 
     The stored payload leaves out fetched_at, so re-running with the same articles hashes to the same snapshot.
     """
@@ -124,13 +139,13 @@ def news_live(symbols: list[str], key: str, snaps: SnapshotStore) -> dict[str, s
     failures = {}
     for symbol in symbols:
         try:
-            payload = finnhub.fetch_company_news(symbol, NEWS_FROM, end, key=key)
+            payload = finnhub.fetch_company_news(symbol, universe.NEWS_FROM, end, key=key)
         except SourceError as exc:
             print(f"{symbol}: fetch failed: {exc.status}: {exc}")
             failures[symbol] = f"{exc.status}: {exc}"
             continue
         stored = {name: value for name, value in payload.items() if name != "fetched_at"}
-        snaps.save("finnhub", symbol, "company_news", {"from": NEWS_FROM, "to": end},
+        snaps.save("finnhub", symbol, "company_news", {"from": universe.NEWS_FROM, "to": end},
                    json.dumps(stored, sort_keys=True).encode())
         days = sorted(datetime.fromtimestamp(a["datetime"], tz=timezone.utc).date().isoformat()
                       for a in payload["articles"])
@@ -241,12 +256,18 @@ def main(argv=None) -> int:
     if args.benchmark and not args.live:
         parser.error("--benchmark requires --live")
 
+    if args.benchmark or (args.live and not args.news):  # both download prices
+        refusal = live_refusal(datetime.now(timezone.utc))
+        if refusal is not None:
+            print(refusal, file=sys.stderr)
+            return 2
+
     settings.load_env()
     url = settings.database_url()
     if url is None:
         print("AOO_DATABASE_URL is not set. Add it to .env (see .env.example).", file=sys.stderr)
         return 2
-    if db.current_revision(url) != "0003":
+    if db.current_revision(url) != "0006":
         print("The v2 database is not migrated. Run: uv run --locked alembic upgrade head", file=sys.stderr)
         return 2
 
@@ -273,6 +294,7 @@ def main(argv=None) -> int:
         report(url, key, args.symbols)
         return 0
 
+    usage.set_recorder(UsageStore(url, usage.load_prices()).record)
     try:
         embedder = make_embedder(args.embedder)
         fetcher = sec.SecFetcher(os.environ.get("SEC_USER_AGENT", ""))

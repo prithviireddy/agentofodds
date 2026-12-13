@@ -1,8 +1,22 @@
-# v2 LLM settings. provider: "fixture" (offline, default) or "litellm" (live calls via LITELLM_BASE_URL / LITELLM_API_KEY in .env)
-provider = "fixture"
-model = "anthropic/claude-haiku-5-5"
+# v2 LLM settings. provider: "anthropic" (Anthropic API via ANTHROPIC_API_KEY in .env), "litellm" (LITELLM_BASE_URL / LITELLM_API_KEY in .env) or "fixture" (offline)
+provider = "anthropic"
+# Anthropic credit limit in USD per budget period, shown on the Usage page (FEAT-0008; an estimate, not billing)
+anthropic_budget_usd = "200"
+# Day of the month (1-28) on which the Anthropic credit renews (FEAT-0008)
+anthropic_budget_reset_day = 1
+model = "claude-haiku-5-5"
+# Anthropic API is primary; LiteLLM is used when Anthropic is rate-limited, overloaded or out of credit.
+fallback_provider = "litellm"
+fallback_model = "anthropic/claude-haiku-5-5"
 
 # Evidence for runs: "fixture" (synthetic, offline, default) or "snapshot" (real SEC 10-K passages and Yahoo prices stored by ingest)
 data_source = "snapshot"
 # Embedding model for 10-K passages and query vectors (LiteLLM, 1536 dimensions)
 embed_model = "openai/text-embedding-3-small"
+# Seconds between 1-minute price polls while the US market is open (FEAT-0007; minimum 60)
+price_poll_seconds = 60
+
+# Research cutoff (YYYY-MM-DD): last day of data a run may use; prices, news and 10-Ks are limited to it.
+cutoff = "2026-12-09"
+# Paper fill date (YYYY-MM-DD): the trading day whose close the paper book is bought at; must be after cutoff.
+fill_date = "2026-12-10"

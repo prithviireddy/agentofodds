@@ -64,18 +64,24 @@ class PassageStore:
                                (index_key, query_id)).fetchone()
         return None if row is None else [float(value) for value in row[0].to_list()]
 
-    def search(self, index_key: str, symbol: str, cutoff_date: str, embedding: list[float], k: int = 5) -> list[dict]:
-        """Return the k closest passages for one symbol filed on or before cutoff_date, nearest first."""
+    def search(self, index_key: str, symbol: str, cutoff_date: str, embedding: list[float], k: int = 5,
+               filing_id: str | None = None) -> list[dict]:
+        """Return the k closest passages for one symbol filed on or before cutoff_date, nearest first.
+
+        With filing_id, only passages of that one filing (accession) are searched (FEAT-0006: latest 10-K only).
+        """
         query = np.array(embedding, dtype=np.float32)
         cutoff = datetime.date.fromisoformat(cutoff_date)
+        filing_sql = " AND filing_id = %s" if filing_id is not None else ""
+        filing_params = (filing_id,) if filing_id is not None else ()
         with self._connect() as conn:
             found = conn.execute("SELECT 1 FROM passages WHERE index_key = %s LIMIT 1", (index_key,)).fetchone()
             if found is None:
                 raise IndexMismatch("index_mismatch: no passages for this embedding index")
             rows = conn.execute(
                 "SELECT passage_id, symbol, filing_id, section, filed, source_url, text, embedding <=> %s AS distance "
-                "FROM passages WHERE index_key = %s AND symbol = %s AND filed <= %s "
-                "ORDER BY embedding <=> %s LIMIT %s",
-                (query, index_key, symbol, cutoff, query, k)).fetchall()
+                "FROM passages WHERE index_key = %s AND symbol = %s AND filed <= %s" + filing_sql +
+                " ORDER BY embedding <=> %s LIMIT %s",
+                (query, index_key, symbol, cutoff, *filing_params, query, k)).fetchall()
         return [{"passage_id": r[0], "symbol": r[1], "filing_id": r[2], "section": r[3], "filed": r[4].isoformat(),
                  "source_url": r[5], "text": r[6], "distance": float(r[7])} for r in rows]

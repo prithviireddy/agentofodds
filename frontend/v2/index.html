@@ -1,17 +1,46 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#000000" />
+    <style>
+      html {
+        background: #000000;
+      }
+    </style>
     <meta
       name="description"
       content="Agent of Odds research and paper portfolio: cited company research, constrained allocation and an explicitly approved synthetic paper book."
     />
     <title>Agent of Odds: research and paper portfolio</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      // Applies the saved theme before first paint, so the page never flashes the wrong colours.
+      (function () {
+        var theme = "dark";
+        try {
+          theme =
+            localStorage.getItem("agent-of-odds-theme") === "light"
+              ? "light"
+              : "dark";
+        } catch (error) {
+          theme = "dark";
+        }
+        document.documentElement.setAttribute("data-theme", theme);
+        document.documentElement.style.background =
+          theme === "light" ? "#EDF1F6" : "#000000";
+        document.documentElement.style.colorScheme = theme;
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/v2/main.jsx"></script>
+    <script type="module" src="/src/v2/main.tsx"></script>
   </body>
 </html>

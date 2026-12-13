@@ -1,6 +1,7 @@
 """Offline tests for v2 fixture data, settings and the in-memory store."""
 import json
 import unittest
+import unittest.mock
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -10,7 +11,7 @@ from backend.app.domain.optimizer import PortfolioResult
 from backend.app.domain.paper import opening_plan
 from backend.app.domain.policy import InvestmentPolicy
 from backend.app.llm.fixture import FixtureLLM
-from backend.app.v2 import fixture_data, settings
+from backend.app.v2 import fixture_data, settings, snapshot_data, universe
 from backend.app.v2.store import BookConflict, MemoryStore
 
 
@@ -76,8 +77,7 @@ class FixtureDataTests(unittest.TestCase):
             payload = {"company": symbol, "name": symbol, "evidence": evidence[symbol], "tools": tools}
             result = llm.generate_json(role="analyst", system="", user=json.dumps(payload, sort_keys=True),
                                        schema={}, max_output_tokens=1200)
-            allowed = {item["id"] for item in evidence[symbol] + tools}
-            card = validate_card(result.data, symbol, allowed)
+            card = validate_card(result.data, symbol, evidence[symbol], tools)
             self.assertEqual(card["company"], symbol)
 
     def test_default_responder_rationale_has_no_digits(self):
@@ -93,16 +93,53 @@ class FixtureDataTests(unittest.TestCase):
             fixture_data.default_responder("unknown", "", "{}")
 
 
+class UniverseDatesTests(unittest.TestCase):
+    """FEAT-0006: every run date derives from the configured cutoff and fill date."""
+
+    def test_dates_for_derives_window_news_and_fill(self):
+        dates = universe.dates_for("2026-12-09", "2026-12-10")
+        self.assertEqual(dates["CUTOFF"], "2026-12-09T23:59:59+00:00")
+        self.assertEqual(dates["PRICE_END"], "2026-12-09")
+        self.assertEqual(dates["PRICE_START"], "2025-12-10")  # 364 days before the cutoff
+        self.assertEqual(dates["NEWS_FROM"], "2026-11-25")  # 14 days before the cutoff
+        self.assertEqual(dates["FILL_DATE"], "2026-12-10")
+        self.assertEqual(dates["FILL_AT"], "2026-12-10T21:00:00+00:00")
+
+    def test_fill_must_be_after_cutoff(self):
+        with self.assertRaisesRegex(ValueError, "must be after cutoff"):
+            universe.dates_for("2026-12-09", "2026-12-09")
+        with self.assertRaisesRegex(ValueError, "must be after cutoff"):
+            universe.dates_for("2026-12-09", "2026-12-08")
+
+    def test_module_constants_follow_the_configured_dates(self):
+        config = settings.data_config()
+        self.assertEqual(universe.PRICE_END, config["cutoff"])
+        self.assertEqual(universe.FILL_DATE, config["fill_date"])
+        self.assertEqual(universe.CUTOFF, f"{config['cutoff']}T23:59:59+00:00")
+
+    def test_day_label_has_no_leading_zero(self):
+        self.assertEqual(universe.day_label("2026-12-09"), "9 Dec 2026")
+        self.assertEqual(universe.day_label("2025-01-31"), "31 Jan 2025")
+
+    def test_snapshot_corpus_and_label_follow_the_cutoff(self):
+        self.assertEqual(snapshot_data.CORPUS, f"{universe.PRICE_END}-v1")
+        with unittest.mock.patch.object(snapshot_data, "CUTOFF_DATE", "2026-12-09"):
+            self.assertEqual(snapshot_data.data_label(),
+                             "SEC filings, Finnhub news and Yahoo prices up to 9 Dec 2026")
+
+
 class SettingsTests(unittest.TestCase):
     def test_model_config_reads_v2_table(self):
         config = settings.model_config()
-        self.assertEqual(set(config), {"provider", "model"})
-        self.assertIn(config["provider"], ("fixture", "litellm"))
+        self.assertEqual(set(config), {"provider", "model", "fallback_provider", "fallback_model"})
+        self.assertIn(config["provider"], ("fixture", "litellm", "anthropic"))
 
     def test_make_llm_fixture_provider_is_offline(self):
-        llm = settings.make_llm() if settings.model_config()["provider"] == "fixture" else None
-        if llm is not None:
-            self.assertEqual(llm.provider, "fixture")
+        fixture_config = {"provider": "fixture", "model": "fixture-scripted",
+                          "fallback_provider": None, "fallback_model": None}
+        with unittest.mock.patch.object(settings, "model_config", return_value=fixture_config):
+            llm = settings.make_llm()
+        self.assertEqual(llm.provider, "fixture")
 
 
 class MemoryStoreTests(unittest.TestCase):

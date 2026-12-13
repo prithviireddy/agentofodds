@@ -65,6 +65,32 @@ class PostgresStore:
         return {"run_id": run_id, "profile": profile, "status": status,
                 "created_at": created_at.isoformat(), "updated_at": updated_at.isoformat(), "user_id": user_id}
 
+    def list_runs(self, user_id: str, limit: int) -> list[dict]:
+        """The user's newest runs, newest first."""
+        with psycopg.connect(self.url) as conn:
+            rows = conn.execute(
+                "SELECT run_id, profile, status, created_at FROM runs WHERE user_id = %s "
+                "ORDER BY created_at DESC, run_id DESC LIMIT %s", (user_id, limit)).fetchall()
+        return [{"run_id": r[0], "profile": r[1], "status": r[2], "created_at": r[3].isoformat()} for r in rows]
+
+    def latest_book(self, user_id: str) -> dict | None:
+        """The user's newest paper book with its run and opening time, or None."""
+        with psycopg.connect(self.url) as conn:
+            row = conn.execute(
+                "SELECT p.run_id, r.profile, p.plan, p.created_at FROM paper_books p "
+                "JOIN runs r ON r.run_id = p.run_id WHERE r.user_id = %s "
+                "ORDER BY p.created_at DESC, p.run_id DESC LIMIT 1", (user_id,)).fetchone()
+        if row is None:
+            return None
+        return {"run_id": row[0], "profile": row[1], "plan": row[2], "opened_at": row[3].isoformat()}
+
+    def fail_interrupted_runs(self) -> int:
+        """Runs still marked running after a server stop become failed. Other statuses are not touched."""
+        with psycopg.connect(self.url) as conn:
+            cursor = conn.execute(
+                "UPDATE runs SET status = 'failed', updated_at = now() WHERE status = 'running'")
+            return cursor.rowcount
+
     def open_book(self, run_id: str, proposal_id: str, plan: dict) -> dict:
         """Create the run's paper book once. Repeating the same proposal returns the stored book."""
         with psycopg.connect(self.url) as conn:
@@ -99,6 +125,7 @@ class MemoryStore:
     def __init__(self):
         self._runs: dict[str, dict] = {}
         self._books: dict[str, dict] = {}
+        self._book_times: dict[str, str] = {}
         self._users: dict[str, dict] = {}  # user_id -> {"user_id", "google_sub", "email", "name"}
         self._lock = threading.Lock()
 
@@ -142,9 +169,36 @@ class MemoryStore:
                 _check_book(None, run_id, proposal_id)
             book = _book(run_id, proposal_id, copy.deepcopy(plan))
             self._books[run_id] = book
+            self._book_times[run_id] = datetime.now(timezone.utc).isoformat()
             return copy.deepcopy(book)
 
     def get_book(self, run_id: str) -> dict | None:
         with self._lock:
             book = self._books.get(run_id)
             return None if book is None else copy.deepcopy(book)
+
+    def list_runs(self, user_id: str, limit: int) -> list[dict]:
+        with self._lock:
+            runs = [r for r in self._runs.values() if r["user_id"] == user_id]
+        runs.sort(key=lambda r: (r["created_at"], r["run_id"]), reverse=True)
+        return [{"run_id": r["run_id"], "profile": r["profile"], "status": r["status"],
+                 "created_at": r["created_at"]} for r in runs[:limit]]
+
+    def latest_book(self, user_id: str) -> dict | None:
+        with self._lock:
+            owned = [(self._book_times[run_id], run_id, book) for run_id, book in self._books.items()
+                     if self._runs.get(run_id, {}).get("user_id") == user_id]
+            if not owned:
+                return None
+            opened_at, run_id, book = max(owned, key=lambda item: (item[0], item[1]))
+            return {"run_id": run_id, "profile": self._runs[run_id]["profile"], "plan": copy.deepcopy(book["plan"]),
+                    "opened_at": opened_at}
+
+    def fail_interrupted_runs(self) -> int:
+        count = 0
+        with self._lock:
+            for run in self._runs.values():
+                if run["status"] == "running":
+                    run["status"] = "failed"
+                    count += 1
+        return count

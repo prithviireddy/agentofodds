@@ -1,22 +1,8 @@
-/* How it works page and the architecture diagram. Colours are fixed in the SVG markup itself. */
+/* How it works page and the workflow diagram. Colours come only from the tokens in app.css. */
 
-/* White panel around the diagram. Left aligned with the section heading above it. */
-.diagram-panel {
-  background: var(--canvas);
-  border-radius: var(--radius-lg);
-  padding: var(--space-4);
-  max-width: 680px;
-  margin: 0;
-  overflow-x: auto;
-}
-
+/* Diagram: the SVG keeps its 600 x 1030 geometry; only its colours are set here. */
 .arch-figure {
-  max-width: 640px;
-  margin: 0 auto;
-}
-
-.arch-figure.is-compact {
-  max-width: 520px;
+  margin: 0;
 }
 
 .arch-scroll {
@@ -24,129 +10,287 @@
 }
 
 .arch-svg {
-  min-width: 320px;
+  display: block;
   width: 100%;
   height: auto;
 }
 
+.arch-figure.is-compact {
+  max-width: 320px;
+}
+
 .arch-caption {
-  margin-top: var(--space-3);
-  font-size: 14px;
-  line-height: 1.43;
-  letter-spacing: -0.224px;
+  margin: 8px 0 0;
+  font-size: 12.5px;
   color: var(--muted);
 }
 
-/* Legend for the diagram and the component table. */
-.legend {
+.arch-box {
+  fill: var(--panel);
+  stroke: var(--line);
+  stroke-width: 1.25px;
+}
+
+.arch-box.is-planned {
+  stroke: var(--muted);
+  stroke-dasharray: 5 4;
+}
+
+.arch-group {
+  fill: var(--bg);
+  stroke: var(--line);
+  stroke-width: 1.25px;
+}
+
+.arch-tag {
+  fill: var(--bg);
+  stroke: var(--muted);
+  stroke-width: 1px;
+}
+
+.arch-text {
+  fill: var(--ink);
+}
+
+.arch-muted {
+  fill: var(--muted);
+}
+
+.arch-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.25px;
+}
+
+.arch-line.is-muted {
+  stroke: var(--muted);
+  stroke-dasharray: 4 3;
+}
+
+.arch-head {
+  fill: var(--ink);
+}
+
+.arch-head.is-muted {
+  fill: var(--muted);
+}
+
+/* Workflow page: the diagram sits beside the agents on wide screens. */
+.how-top {
+  display: grid;
+  grid-template-columns: minmax(0, 520px) minmax(0, 1fr);
+}
+
+.how-workflow {
+  border-right: 1px solid var(--line);
+}
+
+.how-workflow .arch-figure {
+  max-width: 440px;
+}
+
+.how-legend {
+  list-style: none;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2) var(--space-5);
-  margin: var(--space-4) 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 14px;
-  letter-spacing: -0.224px;
-}
-
-.legend li {
-  display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-}
-
-.legend-swatch {
-  display: inline-block;
-  width: 22px;
-  height: 14px;
-  border-radius: 4px;
-  background: var(--canvas);
-  border: 1.25px solid var(--ink);
-  flex: none;
-}
-
-.legend-swatch.is-planned {
-  border-color: var(--ink-48);
-  border-style: dashed;
-}
-
-.legend-tag {
-  padding: 1px 8px;
-  border-radius: var(--radius-pill);
-  background: var(--parchment);
-  border: 1px solid var(--muted);
-  font-size: 10px;
-  color: #333333;
-}
-
-/* Component table: the status cell holds a dot-status and a muted note beneath it. */
-.component-table td.status-cell {
-  white-space: nowrap;
-}
-
-.status-note {
-  display: block;
-  margin-top: var(--space-1);
-  font-size: 14px;
+  gap: 18px;
+  margin: 12px 0 0;
+  padding: 0;
+  font-size: 12.5px;
   color: var(--muted);
-  white-space: normal;
 }
 
-/* Three agents on a dark tile (same content as the landing page, plus what each one uses). */
-.how-agents {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-5);
+.how-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.how-swatch {
+  width: 18px;
+  height: 12px;
+  border: 1.25px solid var(--line);
+  background: var(--panel);
+}
+
+.how-swatch.is-planned {
+  border: 1.25px dashed var(--muted);
+}
+
+.how-tag {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid var(--muted);
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 11px;
+}
+
+.how-agents-region {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
 }
 
 .how-agent {
-  border-top: 1px solid var(--rule-dark);
-  padding-top: var(--space-3);
+  padding: 0 0 16px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.how-agent:last-child {
+  border-bottom: none;
+  margin-bottom: 0;
 }
 
 .how-agent h3 {
-  margin: 0 0 var(--space-2);
-  color: var(--on-dark);
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .how-agent p {
   margin: 0;
-  color: var(--on-dark-muted);
-}
-
-.how-agent .uses {
-  margin-top: var(--space-2);
   font-size: 14px;
-  line-height: 1.43;
-  letter-spacing: -0.224px;
-  color: var(--on-dark-muted);
+  line-height: 1.5;
 }
 
-.project-team {
-  margin-top: var(--space-5);
+.how-agent .how-uses {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
 }
 
-.project-team h3 {
-  margin: 0 0 var(--space-2);
+/* Components table, full width. */
+.how-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
 }
 
-.project-team ul {
+.how-table th,
+.how-table td {
+  padding: 10px 16px 10px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.how-table thead th {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.how-table tbody th {
+  width: 22%;
+  font-weight: 600;
+}
+
+.how-table .how-status-cell {
+  width: 22%;
+  white-space: nowrap;
+}
+
+.how-status-note {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: normal;
+}
+
+/* Rating explanation: rules on the left, examples on the right. */
+.how-rating-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 40px;
+  row-gap: 16px;
+}
+
+.how-rating-intro {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.how-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.how-rule {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 16px;
+}
+
+.how-rules dt {
+  font-weight: 700;
+}
+
+.how-rules dd {
   margin: 0;
 }
 
-.project-guide {
-  margin-top: var(--space-4);
+.how-examples {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-@media (max-width: 833px) {
-  .how-agents {
-    grid-template-columns: 1fr;
-  }
+.how-examples li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.5;
 }
 
-@media (max-width: 640px) {
-  .component-table th,
-  .component-table td {
-    padding: var(--space-2);
-  }
+.how-examples li:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.how-examples-note {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* Project block. */
+.how-project-lead {
+  margin: 0 0 16px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.how-team h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.how-team ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.how-guide {
+  margin: 16px 0 0;
+  font-size: 14px;
 }

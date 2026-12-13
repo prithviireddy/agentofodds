@@ -2,6 +2,20 @@
 
 Updated: 2026-12-08. This file records dated changes; [platform documentation](platform/README.md) owns current contracts. Add new entries at the top and preserve previous outcomes without presenting them as fresh verification.
 
+## 2026-12-13 — Trading dashboard, live runs, ratings, charts and usage tracking
+
+- **Dashboard:** new desktop design from an owner-approved mockup, true black by default with a light theme. The research board fills in while a run is going ([FEAT-0009](feats/FEAT-0009-dashboard-and-live-runs.md)). The v2 website is now React in strict TypeScript.
+- **Ratings:** the analyst judges four areas; Python derives Buy, Hold or Avoid by written rules and checks growth, price trend and market itself ([FEAT-0010](feats/FEAT-0010-ratings.md)).
+- **Price charts:** candles for all 20 companies from stored Yahoo prices, refreshed every minute while the US market is open, with scroll-back through older prices ([FEAT-0007](feats/FEAT-0007-price-charts.md)).
+- **LLM usage:** every paid call is stored with tokens and estimated cost, with a cost estimate before each run ([FEAT-0008](feats/FEAT-0008-llm-usage.md)).
+- **Model provider:** Anthropic API first, LiteLLM as fallback; currently Claude Haiku 5.5.
+- **Correction:** the 2026-12-10 purchase prices had been loaded while that session was still open. They were reloaded, and the app now refuses a purchase day whose session is not complete. The portfolio approved on 11 Dec keeps its recorded prices.
+
+## 2026-12-11 — Latest data and company selection delivered
+
+- Research now uses data up to 9 Dec 2026 (cutoff and fill date set in `config/model_v2.toml`); the paper book buys at the 10 Dec 2026 close. All 20 companies, SPY and news were refreshed live.
+- Runs can cover chosen companies only: a picker with search by name, sector filters and sector-level checkboxes. 267 tests OK; a live Haiku run on five chosen companies completed ([FEAT-0006](feats/FEAT-0006-latest-data-and-company-selection.md)).
+
 ## 2026-12-11 — Phase 6 UI redesign delivered
 
 - The v2 frontend was rebuilt to the owning visual reference ([frontend/DESIGN.md](../frontend/DESIGN.md)) and the Phase-1 deck's modules. The earlier green theme, which did not follow DESIGN.md, is gone.

@@ -1,0 +1,289 @@
+/* New run page (np-) and the company picker (picker-), which lives on this page. Desktop only. */
+
+.np-form {
+  margin: 0;
+}
+
+.np-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.np-side {
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+
+.np-companies {
+  border-left: 1px solid var(--line);
+  border-bottom: 0;
+  min-width: 0;
+}
+
+.np-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.np-fieldset:disabled {
+  opacity: 0.75;
+}
+
+.np-section-title {
+  padding: 0;
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.np-options {
+  display: grid;
+  gap: 8px;
+}
+
+.np-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: start;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.np-option.is-selected {
+  border-color: var(--act);
+  background: var(--raise);
+}
+
+.np-option input {
+  grid-column: 1;
+  grid-row: 1;
+  margin: 3px 0 0;
+  accent-color: var(--act);
+}
+
+.np-option-name {
+  grid-column: 2;
+  grid-row: 1;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.np-option-blurb,
+.np-option-limits {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.np-option-blurb {
+  margin-top: 4px;
+}
+
+.np-option-limits {
+  font-variant-numeric: tabular-nums;
+}
+
+.np-run {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.np-estimate {
+  min-height: 48px;
+}
+
+.np-estimate-cost {
+  margin: 0;
+  color: var(--ink);
+}
+
+.np-estimate-detail {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.np-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.np-hint {
+  margin: 0;
+  color: var(--act-text);
+  font-size: 13px;
+}
+
+.np-muted {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.np-notice {
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.np-scroll {
+  max-height: calc(100vh - 260px);
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
+/* Company picker */
+
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.picker-search {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.picker-label {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.picker-input {
+  max-width: 360px;
+  padding: 8px 10px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+
+.picker-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.picker-chip {
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--muted);
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  cursor: pointer;
+}
+
+.picker-chip[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--raise);
+  border-color: var(--link);
+}
+
+.picker-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.picker-count-line {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.picker-empty {
+  margin: 0;
+  color: var(--muted);
+}
+
+.picker-sectors {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.picker-sector {
+  border-top: 1px solid var(--line);
+}
+
+.picker-sector-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.picker-sector-head input,
+.picker-company input {
+  accent-color: var(--link);
+}
+
+.picker-count {
+  font-weight: 400;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.picker-companies {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 8px 26px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 24px;
+}
+
+.picker-company {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.picker-company-text {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.picker-symbol {
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.picker-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.picker-sector-tag {
+  display: none;
+}

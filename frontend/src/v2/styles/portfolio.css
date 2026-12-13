@@ -1,124 +1,113 @@
-/* Portfolio page. Tokens and shared components live in base.css. */
+/* Portfolio page (/portfolio) and the holdings table shared with the report. Desktop only. */
 
-/* Holdings, risk and book tables: the wrapper scrolls sideways at narrow widths. */
-.portfolio-table {
-  margin-top: var(--space-3);
-  max-width: 100%;
+.pf-page {
+  min-width: 0;
 }
 
-/* Risk table: the company column stays visible while the numeric columns scroll sideways. */
-.risk-table .data-table th:first-child,
-.risk-table .data-table td:first-child {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  background: var(--parchment);
+.pf-empty,
+.pf-block {
+  border-bottom: 1px solid var(--line);
 }
 
-.portfolio-table .data-table {
-  min-width: 480px;
+.pf-wrap {
+  overflow-x: auto;
 }
 
-.portfolio-table .data-table th,
-.portfolio-table .data-table td {
+.pf-table tbody tr {
+  height: 44px;
+}
+
+.pf-table th {
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.pf-table td,
+.pf-table th {
+  vertical-align: middle;
+}
+
+.pf-company {
+  font-weight: 700;
   white-space: nowrap;
 }
 
-/* The reason text may wrap; it is the one long cell. */
-.portfolio-table .data-table td.reason {
+.pf-symbol {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+}
+
+.pf-symbol:hover {
+  color: var(--link);
+  text-decoration-color: var(--link);
+}
+
+.pf-name {
+  font-weight: 400;
+  margin-left: 8px;
+}
+
+.pf-share {
+  min-width: 220px;
+}
+
+.pf-weight {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px;
+  gap: 10px;
+  align-items: center;
+}
+
+.pf-weight .bar {
+  background: var(--raise);
+}
+
+.pf-weight .bar > span {
+  background: var(--link);
+}
+
+.pf-pct {
+  color: inherit;
+  opacity: 0.85;
+}
+
+.pf-cash th,
+.pf-cash td {
+  color: var(--ink);
+}
+
+.pf-cash th {
+  font-weight: 700;
+}
+
+.pf-reason {
+  color: var(--muted);
   white-space: normal;
   min-width: 220px;
 }
 
-.symbol {
-  display: block;
-  font-weight: 600;
-  letter-spacing: -0.2px;
+.pf-note {
+  margin-top: 10px;
 }
 
-.company-name {
-  display: block;
-  font-size: 14px;
-  letter-spacing: -0.224px;
+.pf-prose {
+  max-width: 90ch;
+  line-height: 1.6;
 }
 
-.holdings-note {
-  margin-top: var(--space-3);
+.pf-muted {
+  color: var(--muted);
 }
 
-.book-date {
-  margin-bottom: var(--space-2);
+.pf-ticker {
+  font-weight: 700;
 }
 
-.book-date .btn-link {
-  min-height: 0;
-  font-size: inherit;
-  letter-spacing: inherit;
-  vertical-align: baseline;
-}
-
-/* Stat values on the dark hero: keep long limit text inside its column. */
-.tile-dark .stat-value {
-  font-size: 24px;
-}
-
-/* Holdings as a stacked list on narrow screens; the table is used above 640px. */
-.holdings-stack {
-  display: none;
-  list-style: none;
-  padding: 0;
-  margin: var(--space-3) 0 0;
-}
-
-.holding-item {
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--hairline);
-  min-width: 0;
-}
-
-.holding-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 var(--space-2);
-  overflow-wrap: anywhere;
-}
-
-.holding-head .symbol {
-  display: inline;
-}
-
-.holding-name {
-  font-size: 14px;
-  letter-spacing: -0.224px;
-}
-
-.holding-figures {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-1) var(--space-3);
-  font-size: 14px;
-  letter-spacing: -0.224px;
-  font-variant-numeric: tabular-nums;
-}
-
-.holding-reason {
-  font-size: 14px;
-  line-height: 1.43;
-  letter-spacing: -0.224px;
-  overflow-wrap: anywhere;
-}
-
-@media (max-width: 640px) {
-  .holdings-table {
-    display: none;
-  }
-
-  .holdings-stack {
-    display: block;
-  }
+.pf-note {
+  font-size: 12.5px;
+  color: var(--muted);
 }

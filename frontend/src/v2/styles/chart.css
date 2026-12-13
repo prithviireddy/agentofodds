@@ -1,0 +1,196 @@
+/* Candle chart panel (components/PriceChart.jsx). Colours come from the tokens in app.css; no radius, no shadow. */
+
+.chart-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px 20px;
+  min-height: 0;
+}
+
+.chart-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.chart-titles {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.chart-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.chart-symbol {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.chart-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.chart-last {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.chart-change {
+  font-weight: 700;
+}
+
+.chart-change.is-up {
+  color: var(--up);
+}
+
+.chart-change.is-down {
+  color: var(--down);
+}
+
+.chart-change.is-unchanged {
+  color: var(--muted);
+}
+
+.chart-basis {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.chart-ranges {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: auto;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+
+.chart-range-button {
+  min-height: 32px;
+  min-width: 44px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.chart-range-button:hover {
+  color: var(--ink);
+}
+
+.chart-range-button[aria-pressed="true"] {
+  background: var(--raise);
+  color: var(--ink);
+}
+
+.chart-legend {
+  min-height: 20px;
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chart-legend span + span {
+  margin-left: 14px;
+}
+
+.chart-legend b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.chart-legend-time {
+  color: var(--ink);
+  margin-right: 4px;
+}
+
+.chart-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 348px;
+  width: 100%;
+  touch-action: pan-y;
+}
+
+.chart-state {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  color: var(--muted);
+}
+
+.chart-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.chart-note,
+.chart-credit {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.chart-credit a {
+  color: var(--link);
+}
+
+.chart-credit a:hover {
+  text-decoration: underline;
+}
+
+/* Chart frame: the canvas plus the Latest button, which sits over the top right of the canvas. */
+.chart-frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 348px;
+  min-width: 0;
+}
+
+.chart-latest {
+  position: absolute;
+  top: 8px;
+  right: 72px;
+  z-index: 2;
+  min-height: 28px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.chart-latest:hover {
+  border-color: var(--link);
+}
+
+/* Older-candle loading and failure lines: quiet, under the chart state lines. */
+.chart-older {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 12.5px;
+}

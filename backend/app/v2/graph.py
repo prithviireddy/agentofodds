@@ -1,22 +1,28 @@
 """LangGraph workflow for one research run: research, eligibility, allocation, critic, approval and book opening."""
+import contextvars
 import functools
 import hashlib
 import json
+from concurrent.futures import ThreadPoolExecutor
 from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
 from backend.app.agents import critic, eligibility, portfolio
-from backend.app.agents.analyst import run_analyst
+from backend.app.agents.analyst import run_analyst, skill_of
 from backend.app.agents.errors import AgentError
 from backend.app.agents.profiles import policy_from_dict
 from backend.app.agents.report import build_report
 from backend.app.contracts.market_data import timestamp
 from backend.app.domain.paper import PaperError, opening_plan
 from backend.app.llm.port import LLMError
+from backend.app.llm.usage import usage_context
 from backend.app.v2 import fixture_data
+from backend.app.v2.progress import NullProgress
 from backend.app.v2.store import BookConflict
+
+RESEARCH_WORKERS = 4  # analyst calls that run at the same time
 
 
 class RunState(TypedDict, total=False):
@@ -43,14 +49,53 @@ class RunState(TypedDict, total=False):
     data_label: str
     data_info: dict
     names: dict
+    figures: dict
 
 
-def initial_state(run_id: str, profile: str, data=fixture_data) -> dict:
-    """The state a new run starts from."""
+TOO_FEW_COMPANIES = "Too few companies passed research to build this portfolio. Select more companies."
+
+
+def _figures(symbol: str, tool_values: dict, news_count) -> dict:
+    """The headline numbers for one company. tool_values maps a tool id to its values; a missing value is None."""
+    def value(tool_id: str, key: str):
+        return (tool_values.get(tool_id) or {}).get(key)
+
+    return {
+        "revenue_growth": value(f"tool:fundamentals:{symbol}", "revenue_growth"),
+        "news_count": news_count,
+        "return_12m": value(f"tool:technicals:{symbol}", "return_12m"),
+        "excess_return_vs_benchmark": value(f"tool:market:{symbol}", "excess_return_vs_benchmark"),
+    }
+
+
+def figures_from_data(data, symbols) -> dict:
+    """Figures for a new run, taken from the data module's tool values and evidence at the start of the run."""
+    stats = data.price_statistics()
+    evidence = data.evidence()
+    figures = {}
+    for symbol in symbols:
+        tool_values = {item["id"]: item for item in stats["tools"].get(symbol, [])}
+        news_count = sum(1 for item in evidence.get(symbol, []) if skill_of(item["id"]) == "news")
+        figures[symbol] = _figures(symbol, tool_values, news_count)
+    return figures
+
+
+def figures_from_state(values: dict) -> dict:
+    """Figures for a run saved before figures were stored: read from its sources and its report's news counts."""
+    tool_values = {key: entry.get("values") or {} for key, entry in (values.get("sources") or {}).items()
+                   if key.startswith("tool:")}
+    counts = ((values.get("report") or {}).get("data_sources") or {}).get("news_counts") or {}
+    return {symbol: _figures(symbol, tool_values, counts.get(symbol)) for symbol in values.get("symbols") or []}
+
+
+def initial_state(run_id: str, profile: str, data=fixture_data, symbols=None) -> dict:
+    """The state a new run starts from. `symbols` limits research to the chosen companies (default: all of data.SYMBOLS)."""
+    chosen = list(symbols) if symbols else list(data.SYMBOLS)
     return {
         "run_id": run_id,
         "profile": profile,
-        "symbols": list(data.SYMBOLS),
+        "symbols": chosen,
+        "figures": figures_from_data(data, chosen),
         "as_of": data.as_of().isoformat(),
         "cards": {},
         "sources": {},
@@ -127,8 +172,12 @@ def _proposal_id(state: dict) -> str:
     return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def build_graph(llm, store, checkpointer, data=fixture_data):
-    """Compile the run workflow. Model calls go through `llm`; book writes go through `store`."""
+def build_graph(llm, store, checkpointer, data=fixture_data, progress=None):
+    """Compile the run workflow. Model calls go through `llm`; book writes go through `store`.
+
+    `progress` (a progress.ProgressStore) receives phase, company and call events. None means no reporting.
+    """
+    tracker = progress if progress is not None else NullProgress()
     stats = data.price_statistics()
     exclusions = stats.get("excluded", {})
     evidence = data.evidence()
@@ -137,20 +186,34 @@ def build_graph(llm, store, checkpointer, data=fixture_data):
 
     @_guard
     def research(state):
+        run_id = state["run_id"]
         target = state.get("revise_target") or ""
         only = target.split(":", 1)[1] if target.startswith("research:") else None
         symbols = [only] if only else state["symbols"]
         feedback = state.get("revise_feedback") if only else None
         cards = dict(state.get("cards") or {})
         sources = dict(state.get("sources") or {})
-        for symbol in symbols:
+        tracker.research_started(run_id, symbols)
+
+        def work(symbol):
+            tracker.company_started(run_id, symbol)
             try:
-                cards[symbol] = run_analyst(
-                    llm, symbol, names[symbol], evidence[symbol], stats["tools"][symbol], feedback)
+                with usage_context(run_id=run_id, symbol=symbol):
+                    card = run_analyst(llm, symbol, names[symbol], evidence[symbol], stats["tools"][symbol], feedback)
             except (AgentError, LLMError) as exc:
                 # One company's failure becomes a failed card so the other companies still run.
-                cards[symbol] = _failed_card(symbol, exc)
-            sources.update(_source_entries(symbol, evidence[symbol], stats["tools"][symbol]))
+                card = _failed_card(symbol, exc)
+            entries = _source_entries(symbol, evidence[symbol], stats["tools"][symbol])
+            tracker.company_finished(run_id, symbol, card, entries)
+            return card, entries
+
+        # Each task gets its own copy of the context, so usage events keep this run's id and their company.
+        with ThreadPoolExecutor(max_workers=RESEARCH_WORKERS) as pool:
+            futures = [pool.submit(contextvars.copy_context().run, work, symbol) for symbol in symbols]
+            results = [future.result() for future in futures]
+        for symbol, (card, entries) in zip(symbols, results):
+            cards[symbol] = card  # the chosen order is kept: symbols are walked in order
+            sources.update(entries)
         if only is None and all(cards[symbol]["status"] == "failed" for symbol in symbols):
             return {"cards": cards, "sources": sources, **_failure("no_candidates", "Research failed for every company")}
         return {"cards": cards, "sources": sources, "revise_target": None, "revise_feedback": None}
@@ -161,24 +224,37 @@ def build_graph(llm, store, checkpointer, data=fixture_data):
 
     @_guard
     def allocate(state):
-        allocation = portfolio.allocate(
-            state["profile"], state["eligibility"]["eligible"], timestamp(state["as_of"]),
-            stats["covariance"], stats["index"],
-        )
+        tracker.allocation_started(state["run_id"])
+        try:
+            allocation = portfolio.allocate(
+                state["profile"], state["eligibility"]["eligible"], timestamp(state["as_of"]),
+                stats["covariance"], stats["index"],
+            )
+        except AgentError as exc:
+            if exc.status == "policy_infeasible":
+                raise AgentError("policy_infeasible", TOO_FEW_COMPANIES) from exc
+            raise
         feedback = state.get("revise_feedback") if state.get("revise_target") == "portfolio" else None
-        rationale = portfolio.write_rationale(llm, allocation, state["cards"], feedback)
+        with usage_context(run_id=state["run_id"]):
+            rationale = portfolio.write_rationale(llm, allocation, state["cards"], feedback)
+        tracker.allocation_finished(state["run_id"])
         return {"allocation": allocation, "rationale": rationale, "revise_target": None, "revise_feedback": None}
 
     @_guard
     def review(state):
-        decision = critic.review(
-            llm, state["cards"], evidence, stats["tools"], state["allocation"], state["rationale"],
-            state.get("revision_used", False),
-        )
+        run_id = state["run_id"]
+        tracker.critic_started(run_id)
+        with usage_context(run_id=run_id):
+            decision = critic.review(
+                llm, state["cards"], evidence, stats["tools"], state["allocation"], state["rationale"],
+                state.get("revision_used", False),
+            )
+        tracker.critic_finished(run_id)
         update = {"critic": decision}
         if decision["decision"] == "APPROVE":
             update.update(status="awaiting_approval", proposal_id=_proposal_id(state))
         elif decision["decision"] == "REVISE":
+            tracker.revision_requested(run_id, decision["target"])
             update.update(revision_used=True, revise_target=decision["target"], revise_feedback=decision["feedback"])
         else:
             update["status"] = "rejected"

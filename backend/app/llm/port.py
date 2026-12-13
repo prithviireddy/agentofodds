@@ -6,7 +6,7 @@ details (SDKs, retries, error types) stay inside the adapters.
 from dataclasses import dataclass, field
 from typing import Protocol
 
-ERROR_STATUSES = ("rate_limited", "auth_error", "provider_error", "truncated", "invalid_output", "refused")
+ERROR_STATUSES = ("rate_limited", "quota_exhausted", "auth_error", "provider_error", "truncated", "invalid_output", "refused")
 
 
 class LLMError(Exception):

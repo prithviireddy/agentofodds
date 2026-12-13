@@ -6,7 +6,8 @@ import contextlib
 import io
 import json
 import unittest
-from datetime import date, timedelta
+import unittest.mock
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import psycopg
@@ -98,6 +99,14 @@ def passage_count() -> int:
         return conn.execute("SELECT count(*) FROM passages WHERE index_key = %s", (KEY,)).fetchone()[0]
 
 
+# The stored fixture data is dated 2025, so these tests pin the 2025 dates whatever config/model_v2.toml says.
+FIXTURE_DATES = {
+    "CUTOFF": "2025-12-31T23:59:59+00:00", "PRICE_START": "2025-01-02", "PRICE_END": "2025-12-31",
+    "FILL_DATE": "2026-01-02", "FILL_AT": "2026-01-02T21:00:00+00:00", "NEWS_FROM": "2025-12-01",
+}
+_patches = []
+
+
 def setUpModule():
     global URL
     settings.load_env()
@@ -105,9 +114,19 @@ def setUpModule():
     if not URL:
         raise unittest.SkipTest("AOO_TEST_DATABASE_URL is not set")
     with psycopg.connect(URL, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS paper_books, runs, users, passages, query_vectors, source_snapshots, alembic_version")
+        conn.execute("DROP TABLE IF EXISTS paper_books, price_bars, llm_calls, runs, users, passages, query_vectors, source_snapshots, alembic_version")
     db.upgrade(URL)
+    for patcher in (unittest.mock.patch.multiple(universe, **FIXTURE_DATES),
+                    unittest.mock.patch.object(snapshot_data, "CUTOFF_DATE", "2025-12-31")):
+        patcher.start()
+        _patches.append(patcher)
     seed()
+    snapshot_data.configure(URL, KEY)
+
+
+def tearDownModule():
+    for patcher in reversed(_patches):
+        patcher.stop()
     snapshot_data.configure(URL, KEY)
 
 
@@ -194,6 +213,26 @@ class SnapshotDataTests(unittest.TestCase):
             self.assertAlmostEqual(annual_variance, tool_for(symbol, "technicals")["annualised_volatility"] ** 2,
                                    places=4)
 
+    def test_history_fetched_before_the_fill_session_completes_gives_no_fill_price(self):
+        """An intraday history (fetched before the fill session closed and settled) must not price a purchase."""
+        early = datetime(2026, 1, 2, 17, 0, tzinfo=timezone.utc)  # 12:00 New York on the fill date
+        with psycopg.connect(URL, autocommit=True) as conn:
+            row_id, fetched = conn.execute(
+                "SELECT id, fetched_at FROM source_snapshots WHERE source = 'yahoo' AND symbol = 'MSFT' "
+                "AND kind = 'history' ORDER BY fetched_at DESC, id DESC LIMIT 1").fetchone()
+            conn.execute("UPDATE source_snapshots SET fetched_at = %s WHERE id = %s", (early, row_id))
+        try:
+            snapshot_data.configure(URL, KEY)  # clears the cache
+            stats = snapshot_data.price_statistics()
+            self.assertEqual(stats["excluded"]["MSFT"], ["missing_data"])
+            self.assertNotIn("MSFT", stats["index"])
+            self.assertNotIn("MSFT", snapshot_data.fill()["quotes"])
+        finally:
+            with psycopg.connect(URL, autocommit=True) as conn:
+                conn.execute("UPDATE source_snapshots SET fetched_at = %s WHERE id = %s", (fetched, row_id))
+            snapshot_data.configure(URL, KEY)
+        self.assertNotIn("MSFT", snapshot_data.price_statistics()["excluded"])
+
     def test_fill_uses_as_traded_close_with_later_split(self):
         quotes = snapshot_data.fill()["quotes"]
         self.assertEqual(quotes["MSFT"]["price"], "110.500000")
@@ -230,7 +269,7 @@ class SnapshotRunTests(unittest.TestCase):
     def test_full_run_with_snapshot_data_cites_sec_passages_and_completes(self):
         store = MemoryStore()
         graph = build_graph(FixtureLLM(fixture_data.default_responder), store, InMemorySaver(), snapshot_data)
-        service = RunService(graph, store, snapshot_data)
+        service = RunService(graph, store, snapshot_data, background=False)
         view = service.start("moderate", user_id="user-a")
         self.assertEqual(view["status"], "awaiting_approval")
         self.assertTrue(view["data_label"].startswith("SEC filings"))

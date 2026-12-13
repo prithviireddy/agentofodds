@@ -1,0 +1,168 @@
+/* Company page (route /company/SYM). Regions are split by 1px rules; no radius, shadow or gradient. */
+
+.co-page {
+  min-width: 0;
+}
+
+/* Top row: chart on the left (about two thirds), agents' view on the right. */
+.co-top {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  border-bottom: 1px solid var(--line);
+}
+
+.co-chart {
+  min-width: 0;
+}
+
+.co-top .co-view {
+  border-left: 1px solid var(--line);
+  border-bottom: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.co-muted {
+  color: var(--muted);
+  font-size: 12.5px;
+  margin: 0;
+}
+
+.co-rating {
+  margin: 12px 0 8px;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.co-reason {
+  margin: 10px 0 0;
+}
+
+.co-subhead {
+  font-size: 14px;
+  font-weight: 700;
+  margin: 16px 0 6px;
+}
+
+.co-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+}
+
+.co-warning {
+  border-left: 2px solid var(--act);
+  padding-left: 10px;
+  margin-bottom: 12px;
+  display: grid;
+  gap: 4px;
+}
+
+.co-warning p {
+  margin: 0;
+}
+
+.co-warning-label {
+  color: var(--act-text);
+  font-weight: 700;
+  font-size: 12.5px;
+}
+
+.co-research-wrap {
+  margin-top: 16px;
+  padding-top: 0;
+}
+
+.co-research {
+  width: 100%;
+}
+
+/* Two by two research areas, split by rules. */
+.co-areas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.co-area {
+  border-bottom: 1px solid var(--line);
+}
+
+.co-area:nth-child(even) {
+  border-left: 1px solid var(--line);
+}
+
+.co-area-body {
+  display: grid;
+  gap: 10px;
+}
+
+.co-area-body p {
+  margin: 0;
+}
+
+.co-judgement {
+  font-weight: 600;
+}
+
+.co-why {
+  line-height: 1.5;
+}
+
+.co-findings {
+  display: grid;
+  gap: 12px;
+}
+
+.co-finding p {
+  margin: 0 0 4px;
+  line-height: 1.5;
+}
+
+.co-empty {
+  color: var(--muted);
+}
+
+.co-figure {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.co-value {
+  font-weight: 700;
+}
+
+.co-up {
+  color: var(--up);
+}
+
+.co-down {
+  color: var(--down);
+}
+
+.co-flat {
+  color: var(--ink);
+}
+
+.co-news {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.co-news-meta {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .co-page * {
+    transition: none;
+    animation: none;
+  }
+}

@@ -1,0 +1,322 @@
+/* Home page layout (pages/Home.jsx) and the portfolio strip (components/PortfolioStrip.jsx).
+   Regions are split by 1px rules, not boxes: no radius, no shadow. Desktop only. */
+
+.home {
+  min-width: 0;
+}
+
+.home-state {
+  color: var(--muted);
+  margin: 0;
+}
+
+.home-muted {
+  color: var(--muted);
+}
+
+.home-bold {
+  font-weight: 700;
+}
+
+.home-num {
+  text-align: right;
+}
+
+.home-ellipsis {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+/* Company names and symbols that navigate */
+.home-link {
+  padding: 0;
+  font-weight: 700;
+  color: var(--ink);
+  text-align: left;
+}
+
+.home-link:hover {
+  text-decoration: underline;
+  color: var(--link);
+}
+
+/* Portfolio strip */
+.strip {
+  display: grid;
+  grid-template-columns: auto auto auto minmax(0, 1fr);
+  gap: 40px;
+  align-items: center;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+
+.strip-cell {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.strip-label {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.strip-value {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.strip-gain,
+.strip-swing {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.strip-gain.is-up {
+  color: var(--up);
+}
+
+.strip-gain.is-down {
+  color: var(--down);
+}
+
+.strip-gain.is-flat {
+  color: var(--muted);
+}
+
+.strip-action {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.strip-state {
+  display: block;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.strip-empty {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+.strip-empty-text {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.strip-empty-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.strip-empty-body {
+  color: var(--muted);
+}
+
+/* Top row: chart beside the watchlist */
+.home-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+
+.home-chart > .chart-panel {
+  padding: 0;
+}
+
+.home-chart {
+  padding: 16px 20px;
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.home-top .home-watchlist {
+  border-bottom: 0;
+  padding: 16px 12px 12px 12px;
+  min-width: 0;
+}
+
+.home-watch-list {
+  max-height: 440px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  margin: 0 -4px;
+}
+
+.home-watch-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 62px 76px;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 8px;
+  text-align: left;
+  min-width: 0;
+}
+
+.home-watch-row:hover {
+  background: var(--raise);
+}
+
+.home-watch-row[aria-pressed="true"] {
+  background: var(--raise);
+}
+
+.home-watch-name {
+  display: grid;
+  min-width: 0;
+}
+
+.home-watch-price {
+  display: grid;
+  text-align: right;
+  font-size: 12.5px;
+}
+
+.home-watch-price > .home-bold {
+  font-size: 14px;
+}
+
+.home-watch-change.is-up {
+  color: var(--up);
+}
+
+.home-watch-change.is-down {
+  color: var(--down);
+}
+
+.home-watch-change.is-flat {
+  color: var(--muted);
+}
+
+.home-spark {
+  display: block;
+  width: 62px;
+  height: 24px;
+}
+
+.home-spark-line {
+  fill: none;
+  stroke-width: 1.6;
+  stroke: var(--muted);
+}
+
+.home-spark-line.is-up {
+  stroke: var(--up);
+}
+
+.home-spark-line.is-down {
+  stroke: var(--down);
+}
+
+/* Bottom row: holdings beside the agents' ratings */
+.home-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+
+.home-bottom > .region {
+  border-bottom: 0;
+  min-width: 0;
+}
+
+.home-holdings {
+  border-right: 1px solid var(--line);
+}
+
+.home-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.home-table th {
+  padding: 4px 12px 8px 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.home-table td {
+  padding: 9px 12px 9px 0;
+  border-top: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.home-table th:last-child,
+.home-table td:last-child {
+  padding-right: 0;
+}
+
+.home-table .home-num {
+  white-space: nowrap;
+}
+
+.home-table th.home-num {
+  text-align: right;
+}
+
+.home-share {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 52px;
+  gap: 10px;
+  align-items: center;
+  min-width: 140px;
+}
+
+.home-share .home-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.home-gain.is-up {
+  color: var(--up);
+}
+
+.home-gain.is-down {
+  color: var(--down);
+}
+
+.home-gain.is-flat {
+  color: var(--muted);
+}
+
+.home-agents {
+  min-width: 0;
+}
+
+.home-verdict + .home-verdict {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.home-verdict-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.home-verdict p {
+  font-size: 13.5px;
+}

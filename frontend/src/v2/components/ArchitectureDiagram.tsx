@@ -1,42 +1,43 @@
 import "../styles/how.css";
 
-const BUILT = {
-  fill: "#ffffff",
-  stroke: "#1d1d1f",
-  strokeWidth: 1.25,
-};
-
-const PLANNED = {
-  fill: "#ffffff",
-  stroke: "#7a7a7a",
-  strokeWidth: 1.25,
-  strokeDasharray: "5 4",
-};
-
-const GROUP = {
-  fill: "#f5f5f7",
-  stroke: "#1d1d1f",
-  strokeWidth: 1.25,
-};
+// Colours come from the classes in styles/how.css, which read the tokens in styles/app.css.
 
 /** One step box, 300 wide, centred on x=280. Planned steps are dashed and muted. */
-function Step({ y, title, sub, planned = false }) {
-  const style = planned ? PLANNED : BUILT;
-  const ink = planned ? "#6e6e73" : "#1d1d1f";
+interface StepProps {
+  y: number;
+  title: string;
+  sub: string;
+  planned?: boolean;
+}
+
+function Step({ y, title, sub, planned = false }: StepProps) {
   return (
     <g>
-      <rect x={130} y={y} width={300} height={52} rx={8} {...style} />
+      <rect
+        className={`arch-box${planned ? " is-planned" : ""}`}
+        x={130}
+        y={y}
+        width={300}
+        height={52}
+        rx={8}
+      />
       <text
+        className={`arch-text${planned ? " arch-muted" : ""}`}
         x={280}
         y={y + 22}
         textAnchor="middle"
         fontSize={14}
         fontWeight={600}
-        fill={ink}
       >
         {title}
       </text>
-      <text x={280} y={y + 40} textAnchor="middle" fontSize={11} fill="#6e6e73">
+      <text
+        className="arch-muted"
+        x={280}
+        y={y + 40}
+        textAnchor="middle"
+        fontSize={11}
+      >
         {sub}
       </text>
     </g>
@@ -44,23 +45,43 @@ function Step({ y, title, sub, planned = false }) {
 }
 
 /** Straight arrow from the bottom of one step to the top of the next. */
-function Arrow({ y1, y2, planned = false }) {
+interface ArrowProps {
+  y1: number;
+  y2: number;
+  planned?: boolean;
+}
+
+function Arrow({ y1, y2, planned = false }: ArrowProps) {
   return (
     <line
+      className={`arch-line${planned ? " is-muted" : ""}`}
       x1={280}
       y1={y1}
       x2={280}
       y2={y2}
-      stroke={planned ? "#7a7a7a" : "#1d1d1f"}
-      strokeWidth={1.25}
-      strokeDasharray={planned ? "4 3" : undefined}
       markerEnd={planned ? "url(#arch-arrow-muted)" : "url(#arch-arrow)"}
     />
   );
 }
 
 /** Workflow diagram of a run, with the built and planned steps. compact only narrows the figure. */
-export default function ArchitectureDiagram({ compact = false }) {
+export interface ArchitectureDiagramProps {
+  compact?: boolean;
+  cutoffLabel?: string | null;
+  fillLabel?: string | null;
+}
+
+export default function ArchitectureDiagram({
+  compact = false,
+  cutoffLabel,
+  fillLabel,
+}: ArchitectureDiagramProps) {
+  const collectSub = cutoffLabel
+    ? `SEC filings, Finnhub news, Yahoo prices to ${cutoffLabel}`
+    : "SEC filings, Finnhub news and Yahoo prices";
+  const fillSub = fillLabel
+    ? `Bought at the ${fillLabel} close`
+    : "Bought at the next market close";
   return (
     <figure className={`arch-figure${compact ? " is-compact" : ""}`}>
       <div className="arch-scroll">
@@ -89,7 +110,7 @@ export default function ArchitectureDiagram({ compact = false }) {
               markerHeight={8}
               orient="auto-start-reverse"
             >
-              <path d="M0 0 L8 4 L0 8 z" fill="#1d1d1f" />
+              <path className="arch-head" d="M0 0 L8 4 L0 8 z" />
             </marker>
             <marker
               id="arch-arrow-muted"
@@ -100,7 +121,7 @@ export default function ArchitectureDiagram({ compact = false }) {
               markerHeight={8}
               orient="auto-start-reverse"
             >
-              <path d="M0 0 L8 4 L0 8 z" fill="#6e6e73" />
+              <path className="arch-head is-muted" d="M0 0 L8 4 L0 8 z" />
             </marker>
           </defs>
 
@@ -111,24 +132,24 @@ export default function ArchitectureDiagram({ compact = false }) {
             sub="Conservative, moderate or aggressive"
           />
           <rect
+            className="arch-tag"
             x={440}
             y={31}
             width={78}
             height={18}
             rx={9}
-            fill="#f5f5f7"
-            stroke="#6e6e73"
-            strokeWidth={1}
           />
-          <text x={479} y={44} textAnchor="middle" fontSize={10} fill="#333333">
+          <text
+            className="arch-text"
+            x={479}
+            y={44}
+            textAnchor="middle"
+            fontSize={10}
+          >
             Partly built
           </text>
 
-          <Step
-            y={92}
-            title="Collect financial data"
-            sub="SEC filings, Finnhub news, Yahoo prices to 31 Dec 2025"
-          />
+          <Step y={92} title="Collect financial data" sub={collectSub} />
           <Step
             y={168}
             title="Retrieve evidence (RAG)"
@@ -136,14 +157,21 @@ export default function ArchitectureDiagram({ compact = false }) {
           />
 
           {/* Research Analyst agent group with four skills */}
-          <rect x={110} y={244} width={340} height={144} rx={12} {...GROUP} />
+          <rect
+            className="arch-group"
+            x={110}
+            y={244}
+            width={340}
+            height={144}
+            rx={12}
+          />
           <text
+            className="arch-text"
             x={280}
             y={266}
             textAnchor="middle"
             fontSize={14}
             fontWeight={600}
-            fill="#1d1d1f"
           >
             Research Analyst agent
           </text>
@@ -155,40 +183,40 @@ export default function ArchitectureDiagram({ compact = false }) {
           ].map((skill) => (
             <g key={skill.label}>
               <rect
+                className="arch-box"
                 x={skill.x}
                 y={280}
                 width={74}
                 height={40}
                 rx={6}
-                {...BUILT}
               />
               <text
+                className="arch-text"
                 x={skill.x + 37}
                 y={304}
                 textAnchor="middle"
                 fontSize={skill.size}
                 fontWeight={600}
-                fill="#1d1d1f"
               >
                 {skill.label}
               </text>
             </g>
           ))}
           <text
+            className="arch-muted"
             x={280}
             y={344}
             textAnchor="middle"
             fontSize={11}
-            fill="#6e6e73"
           >
             One agent, four skills, cited findings
           </text>
           <text
+            className="arch-muted"
             x={280}
             y={362}
             textAnchor="middle"
             fontSize={11}
-            fill="#6e6e73"
           >
             (the deck&apos;s four research agents)
           </text>
@@ -213,11 +241,7 @@ export default function ArchitectureDiagram({ compact = false }) {
             title="Your approval"
             sub="The run pauses. Declining ends it"
           />
-          <Step
-            y={724}
-            title="Open paper book"
-            sub="Bought at the 2 Jan 2026 close"
-          />
+          <Step y={724} title="Open paper book" sub={fillSub} />
           <Step
             y={800}
             title="Write the report"
@@ -248,54 +272,45 @@ export default function ArchitectureDiagram({ compact = false }) {
 
           {/* Loop A: critic asks the research agent to revise one company, once */}
           <path
+            className="arch-line is-muted"
             d="M430 604 H520 V316 H456"
-            fill="none"
-            stroke="#6e6e73"
-            strokeWidth={1.25}
-            strokeDasharray="4 3"
             markerEnd="url(#arch-arrow-muted)"
           />
           <text
+            className="arch-text"
             transform="translate(536 460) rotate(-90)"
             textAnchor="middle"
             fontSize={11}
-            fill="#333333"
           >
             Revise one company (once)
           </text>
 
           {/* Loop B: critic asks the portfolio step to revise weights */}
           <path
+            className="arch-line is-muted"
             d="M430 588 H472 V522 H436"
-            fill="none"
-            stroke="#6e6e73"
-            strokeWidth={1.25}
-            strokeDasharray="4 3"
             markerEnd="url(#arch-arrow-muted)"
           />
           <text
+            className="arch-text"
             transform="translate(486 555) rotate(-90)"
             textAnchor="middle"
             fontSize={11}
-            fill="#333333"
           >
             Revise weights
           </text>
 
           {/* Loop C: planned feedback from monitoring to data collection */}
           <path
+            className="arch-line is-muted"
             d="M130 978 H90 V118 H124"
-            fill="none"
-            stroke="#7a7a7a"
-            strokeWidth={1.25}
-            strokeDasharray="4 3"
             markerEnd="url(#arch-arrow-muted)"
           />
           <text
+            className="arch-muted"
             transform="translate(76 548) rotate(-90)"
             textAnchor="middle"
             fontSize={11}
-            fill="#6e6e73"
           >
             Planned: new data starts the next run
           </text>
