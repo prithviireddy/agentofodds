@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, getPortfolio, getRun } from "../api";
+import PortfolioJourney from "../components/PortfolioJourney";
 import PortfolioStrip from "../components/PortfolioStrip";
 import PriceChart from "../components/PriceChart";
 import {
@@ -59,16 +60,27 @@ function Sparkline({ points, dir }: SparklineProps) {
   );
 }
 
-/** Home page: the practice portfolio at a glance, the chart and watchlist, the holdings and the agents' ratings. */
+/**
+ * Home page for the current portfolio. Without an approved book it shows the journey; with one, the portfolio at a
+ * glance. Below: the chart and watchlist, the holdings and the agents' ratings.
+ */
 export default function Home({
   theme,
   watch,
   universe,
   navigate,
   onSignedOut,
+  portfolio: summary,
+  portfolioId,
 }: Pick<
   PageCommonProps,
-  "theme" | "watch" | "universe" | "navigate" | "onSignedOut"
+  | "theme"
+  | "watch"
+  | "universe"
+  | "navigate"
+  | "onSignedOut"
+  | "portfolio"
+  | "portfolioId"
 >) {
   const [portfolioState, setPortfolioState] = useState<{
     status: LoadStatus;
@@ -91,12 +103,15 @@ export default function Home({
     signedOutRef.current = onSignedOut;
   }, [onSignedOut]);
 
-  // The portfolio is fetched once when the page opens.
+  const hasBook = summary?.has_book === true;
+
+  // The approved book is fetched once, when this portfolio has one. Without a book Home shows the journey.
   useEffect(() => {
+    if (!portfolioId || !hasBook) return undefined;
     let active = true;
-    getPortfolio()
-      .then((portfolio) => {
-        if (active) setPortfolioState({ status: "ready", portfolio });
+    getPortfolio(portfolioId)
+      .then((book) => {
+        if (active) setPortfolioState({ status: "ready", portfolio: book });
       })
       .catch((error) => {
         if (!active) return;
@@ -104,20 +119,12 @@ export default function Home({
           signedOutRef.current?.();
           return;
         }
-        if (
-          error instanceof ApiError &&
-          error.status === 404 &&
-          error.code === "no_portfolio"
-        ) {
-          setPortfolioState({ status: "none", portfolio: null });
-          return;
-        }
         setPortfolioState({ status: "error", portfolio: null });
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [portfolioId, hasBook]);
 
   const portfolio = portfolioState.portfolio;
   const runId = portfolio?.run_id ?? null;
@@ -174,7 +181,13 @@ export default function Home({
     : null;
 
   let holdingsBody: ReactNode;
-  if (portfolioState.status === "loading") {
+  if (!hasBook) {
+    holdingsBody = (
+      <p className="home-state">
+        Your holdings appear here once you approve this portfolio.
+      </p>
+    );
+  } else if (portfolioState.status === "loading") {
     holdingsBody = <p className="home-state">Loading your holdings…</p>;
   } else if (portfolioState.status === "error") {
     holdingsBody = (
@@ -185,8 +198,7 @@ export default function Home({
   } else if (!portfolio) {
     holdingsBody = (
       <p className="home-state">
-        Your holdings appear here once you approve a portfolio. Start a run with
-        New research run.
+        Your holdings appear here once you approve this portfolio.
       </p>
     );
   } else {
@@ -300,11 +312,15 @@ export default function Home({
 
   return (
     <div className="home">
-      <PortfolioStrip
-        portfolio={portfolio}
-        status={portfolioState.status}
-        navigate={navigate}
-      />
+      {summary && !hasBook ? (
+        <PortfolioJourney portfolio={summary} />
+      ) : (
+        <PortfolioStrip
+          portfolio={portfolio}
+          status={portfolioState.status}
+          navigate={navigate}
+        />
+      )}
 
       <div className="home-top">
         <div className="home-chart">

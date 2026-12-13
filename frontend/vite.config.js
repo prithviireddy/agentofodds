@@ -22,7 +22,7 @@ const stripSameOrigin = {
 // /usage and /how-it-works. The built app loads its assets from /assets/ at any depth (base "/"). In dev, those
 // paths serve the v2 entry page; the v1 entry stays at /index.html.
 const V2_PATHS =
-  /^\/(company|agents|report)(\/[^/]+)?$|^\/(new|portfolio|usage|how-it-works)$/;
+  /^\/(company|agents|report)(\/[^/]+)?$|^\/(new|portfolio|usage|how-it-works|portfolios)$|^\/portfolios\/new$/;
 
 function v2PathRoutes() {
   return {

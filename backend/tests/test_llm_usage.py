@@ -37,7 +37,7 @@ from backend.app.v2.api import create_app
 from backend.app.v2.auth import AuthSettings
 from backend.app.v2.graph import build_graph, initial_state
 from backend.app.v2.service import RunService
-from backend.app.v2.store import MemoryStore, PostgresStore
+from backend.app.v2.store import MemoryStore, PostgresStore, default_portfolio_id
 from backend.app.v2.usage_store import ZONE, UsageStore, budget_period
 from backend.tests.test_v2_api import FakeOAuth, sign_in
 
@@ -540,7 +540,7 @@ class GraphUsageTests(UsageTestCase):
         store = MemoryStore()
         graph = build_graph(RecordingLLM(), store, InMemorySaver())
         run_id = "run-usage-" + uuid.uuid4().hex
-        store.create_run(run_id, "moderate", "user-a")
+        store.create_run(run_id, "moderate", "user-a", default_portfolio_id("user-a"))
         graph.invoke(initial_state(run_id, "moderate"), {"configurable": {"thread_id": run_id}})
         analyst = [e for e in self.events if e.purpose == "analyst"]
         self.assertTrue(analyst)
@@ -559,14 +559,18 @@ def create_usage_schema(url):
 
     The full chain needs the pgvector extension, which the scratch test server may lack, so only these tables are built."""
     with psycopg.connect(url, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS paper_books, price_bars, llm_calls, runs, users, passages, "
+        conn.execute("DROP TABLE IF EXISTS paper_books, price_bars, llm_calls, runs, portfolios, users, passages, "
                      "query_vectors, source_snapshots, alembic_version")
         conn.execute("""CREATE TABLE users (user_id text PRIMARY KEY, google_sub text NOT NULL UNIQUE,
             email text NOT NULL, name text NULL, created_at timestamptz NOT NULL DEFAULT now(),
             last_login_at timestamptz NOT NULL DEFAULT now())""")
+        conn.execute("""CREATE TABLE portfolios (portfolio_id text PRIMARY KEY,
+            user_id text NOT NULL REFERENCES users(user_id), name text NOT NULL,
+            created_at timestamptz NOT NULL DEFAULT now(), archived_at timestamptz NULL)""")
         conn.execute("""CREATE TABLE runs (run_id text PRIMARY KEY, profile text NOT NULL, status text NOT NULL,
             created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
-            user_id text NULL REFERENCES users(user_id))""")
+            user_id text NULL REFERENCES users(user_id),
+            portfolio_id text NULL REFERENCES portfolios(portfolio_id))""")
     spec = importlib.util.spec_from_file_location("migration_0005", MIGRATION_0005)
     migration = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migration)
@@ -596,7 +600,8 @@ class TestUsageStoreDb(unittest.TestCase):
         self.owner = pg.upsert_user("sub-usage-owner", "owner@example.com", "Owner")
         self.other = pg.upsert_user("sub-usage-other", "other@example.com", "Other")
         self.run = "run-" + uuid.uuid4().hex
-        pg.create_run(self.run, "moderate", self.owner)
+        pg.ensure_default_portfolio(self.owner)
+        pg.create_run(self.run, "moderate", self.owner, default_portfolio_id(self.owner))
 
     def add(self, when, **fields):
         values = dict(provider="anthropic", model="claude-haiku-5-5", purpose="analyst", status="ok",

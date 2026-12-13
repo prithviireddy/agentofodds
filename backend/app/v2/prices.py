@@ -9,6 +9,7 @@ import sys
 import threading
 from datetime import date, datetime, time, timedelta, timezone
 from fractions import Fraction
+from time import monotonic, sleep
 
 import psycopg
 
@@ -40,6 +41,12 @@ HISTORY_RANGES = {
 }
 DAILY_HISTORY_RANGES = ("3m", "1y")  # 250 daily candles per page; max has no history pages (already complete)
 DAILY_PAGE = 250
+# Cached reads for the portfolio and watchlist pages (seconds). A write to the price table drops the cache at once.
+CACHE_SECONDS = 15.0
+# Start-up refresh: daily history is rewritten only when it changed, and the server gets time between companies.
+DAILY_CHECK_CLOSES = 5  # the newest stored closes compared with the download
+DAILY_REWRITE_DAYS = 30  # the rewrite when history is unchanged: the newest 30 days
+REFRESH_PAUSE_SECONDS = 0.05
 
 UPSERT_SQL = """
     INSERT INTO price_bars (symbol, interval, ts, open, high, low, close, volume)
@@ -55,6 +62,8 @@ class PriceStore:
 
     def __init__(self, url: str):
         self.url = url
+        self.generation = 0  # counts writes that stored bars; the PriceService cache compares it
+        self._generation_lock = threading.Lock()
 
     def upsert(self, symbol: str, interval: str, bars: list[dict]) -> int:
         """Insert or correct the bars; a repeated bar updates its values and never duplicates. Returns the count."""
@@ -64,6 +73,37 @@ class PriceStore:
             with psycopg.connect(self.url) as conn, conn.cursor() as cursor:
                 cursor.executemany(UPSERT_SQL, rows)
         return len(rows)
+
+    def mark_changed(self) -> None:
+        """Tell the readers that stored bars changed. The refresh and the poller call this once per interval, not per
+        company, so a page does not reload its cache for every write of a refresh."""
+        with self._generation_lock:
+            self.generation += 1
+
+    def recent_bars_many(self, symbols, interval: str, limit: int) -> dict[str, list[dict]]:
+        """The newest `limit` bars of every symbol, oldest first per symbol, in one query on one connection.
+        Symbols without bars are absent from the result."""
+        symbols = list(dict.fromkeys(symbols))
+        if not symbols:
+            return {}
+        with psycopg.connect(self.url) as conn:
+            rows = conn.execute(
+                "SELECT s.symbol, b.ts, b.open, b.high, b.low, b.close, b.volume FROM unnest(%s::text[]) AS s(symbol) "
+                "CROSS JOIN LATERAL (SELECT ts, open, high, low, close, volume FROM price_bars p "
+                "WHERE p.symbol = s.symbol AND p.interval = %s ORDER BY p.ts DESC LIMIT %s) b "
+                "ORDER BY s.symbol, b.ts", (symbols, interval, limit)).fetchall()
+        out: dict[str, list[dict]] = {}
+        for row in rows:
+            out.setdefault(row[0], []).append(_stored_bar(row[1:]))
+        return out
+
+    def daily_closes_on(self, symbols, day: date) -> dict[str, float]:
+        """The stored daily close of each symbol that has one for this trading date, in one query."""
+        with psycopg.connect(self.url) as conn:
+            rows = conn.execute(
+                "SELECT symbol, close FROM price_bars WHERE interval = '1d' AND ts = %s AND symbol = ANY(%s)",
+                (_utc_midnight(day), list(dict.fromkeys(symbols)))).fetchall()
+        return {symbol: float(close) for symbol, close in rows}
 
     def recent_bars(self, symbol: str, interval: str, limit: int) -> list[dict]:
         """The newest `limit` bars for one symbol and interval, oldest first."""
@@ -324,23 +364,66 @@ def _time_of(ts: datetime, intraday: bool):
 class PriceService:
     """Builds the chart payload for one company and range from stored bars. Reads the database only."""
 
-    def __init__(self, store: PriceStore, symbols, now=None, poll_seconds: int = 60):
+    def __init__(self, store: PriceStore, symbols, now=None, poll_seconds: int = 60, *,
+                 cache_seconds: float = CACHE_SECONDS, cache_clock=monotonic):
+        """`cache_seconds` 0 turns the cache off. `cache_clock` only measures the cache's age (tests inject a clock)."""
         self.store = store
         self.symbols = list(symbols)
         self.now = now or (lambda: datetime.now(timezone.utc))
         self.poll_seconds = poll_seconds
+        self.cache_seconds = cache_seconds
+        self.cache_clock = cache_clock
+        self._cache_lock = threading.Lock()
+        self._cache = None  # {"generation", "at", "tails", "closes", "quotes"}, see _fresh()
+
+    def invalidate(self) -> None:
+        """Drop the cached quotes and closes. The poller and refresh do this implicitly through the store's generation."""
+        with self._cache_lock:
+            self._cache = None
+
+    def _fresh(self) -> dict:
+        """The cache entry for the current bars. Reads the newest bars of every company in two queries, once per
+        cache period, and reloads early when the store has written bars since the entry was made."""
+        with self._cache_lock:
+            generation = getattr(self.store, "generation", None)
+            age = None if self._cache is None else self.cache_clock() - self._cache["at"]
+            usable = (self._cache is not None and self.cache_seconds > 0 and generation is not None
+                      and self._cache["generation"] == generation and age < self.cache_seconds)
+            if not usable:
+                self._cache = {
+                    "generation": generation, "at": self.cache_clock(), "closes": {}, "quotes": {},
+                    "tails": {symbol: (minute, stored) for symbol, minute, stored in _tails(self.store, self.symbols)},
+                }
+            return self._cache
 
     def quote(self, symbol: str, now: datetime | None = None) -> dict | None:
         """Last price, change since the previous close and the session line (bounded reads). None without
         minute bars."""
-        return _quote_for(self, symbol, self.now() if now is None else now)
+        now = self.now() if now is None else now
+        return self._quote_set(now).get(symbol)
+
+    def _quote_set(self, now: datetime) -> dict:
+        """Every company's quote for this instant. A quote depends on the bars and on two facts about `now`: whether the
+        market is open and which New York date it is. So the set is cached per (open, date) and reused."""
+        cache = self._fresh()
+        key = (is_open(now), _ny_date(now))
+        with self._cache_lock:
+            quotes = cache["quotes"].get(key)
+        if quotes is None:
+            quotes = {symbol: _quote_from_bars(minute, stored, now)
+                      for symbol, (minute, stored) in cache["tails"].items()}
+            quotes = {symbol: quote for symbol, quote in quotes.items() if quote is not None}
+            with self._cache_lock:
+                cache["quotes"][key] = quotes
+        return quotes
 
     def watchlist(self) -> dict:
         """Every company's last price, change and session line, in universe order. Same rules as chart("1d")."""
         now = self.now()
+        quotes = self._quote_set(now)
         companies, stamps = [], []
         for symbol in self.symbols:
-            quote = _quote_for(self, symbol, now)
+            quote = quotes.get(symbol)
             entry = {"symbol": symbol, "name": universe.NAMES.get(symbol), "sector": universe.SECTORS.get(symbol),
                      "last_price": None, "change": None, "change_pct": None, "line": []}
             if quote is not None:
@@ -354,7 +437,17 @@ class PriceService:
 
     def daily_close(self, symbol: str, day: date) -> Fraction | None:
         """The stored daily close for a New York trading date, exact (stored prices are split-adjusted)."""
-        value = self.store.daily_close(symbol, day)
+        if symbol not in self.symbols:
+            value = self.store.daily_close(symbol, day)
+        else:
+            cache = self._fresh()
+            with self._cache_lock:
+                closes = cache["closes"].get(day)
+            if closes is None:
+                closes = self.store.daily_closes_on(self.symbols, day)
+                with self._cache_lock:
+                    cache["closes"][day] = closes
+            value = closes.get(symbol)
         return None if value is None else Fraction(repr(value))
 
     def chart(self, symbol: str, range_name: str) -> dict:
@@ -483,12 +576,17 @@ def _change(headline: float, base: float | None) -> tuple:
     return round(headline - base, 4), (None if not base else round((headline - base) / base, 6))
 
 
-def _quote_for(service: "PriceService", symbol: str, now: datetime) -> dict | None:
-    """The 1d headline, change and session line for one company, from bounded reads. None when it has no minute bars."""
-    minute = service.store.recent_bars(symbol, "1m", TAIL_MINUTE_BARS)
+def _tails(store, symbols) -> list[tuple]:
+    """(symbol, minute tail, daily tail) for every company, from two bulk reads."""
+    minute = store.recent_bars_many(symbols, "1m", TAIL_MINUTE_BARS)
+    stored = store.recent_bars_many(symbols, "1d", TAIL_DAILY_BARS)
+    return [(symbol, minute.get(symbol, []), stored.get(symbol, [])) for symbol in dict.fromkeys(symbols)]
+
+
+def _quote_from_bars(minute: list[dict], stored: list[dict], now: datetime) -> dict | None:
+    """The 1d headline, change and session line for one company from its bounded bars. None when it has no minute bars."""
     if not minute:
         return None
-    stored = service.store.recent_bars(symbol, "1d", TAIL_DAILY_BARS)
     series = _daily_series(stored, minute, now)
     session = _ny_date(minute[-1]["ts"])
     candles = _intraday([b for b in minute if _ny_date(b["ts"]) == session], 5)
@@ -500,14 +598,40 @@ def _quote_for(service: "PriceService", symbol: str, now: datetime) -> dict | No
             "last_bar_at": minute[-1]["ts"], "line": _line([round(c["close"], 4) for c in candles])}
 
 
-def refresh_all(store: PriceStore, symbols, fetch) -> dict:
-    """Fetch each interval's full history for every symbol and store it. One failing interval does not stop the rest.
+def daily_rows_to_write(stored: list[dict], rows: list[dict]) -> list[dict]:
+    """The downloaded daily bars that need writing. Stored history is unchanged when the newest stored closes that the
+    download also has are equal (up to DAILY_CHECK_CLOSES): then only the newest DAILY_REWRITE_DAYS are written. Anything
+    else (nothing stored yet, no overlap, or a changed close such as a split) writes every row. An empty download writes
+    nothing. `stored` and `rows` are oldest first."""
+    if not rows:
+        return []
+    fresh = {bar["ts"]: bar for bar in rows}
+    overlap = [bar for bar in stored if bar["ts"] in fresh][-DAILY_CHECK_CLOSES:]
+    if not overlap or any(bar["close"] != fresh[bar["ts"]]["close"] for bar in overlap):
+        return rows
+    cutoff = max(fresh) - timedelta(days=DAILY_REWRITE_DAYS)
+    return [bar for bar in rows if bar["ts"] >= cutoff]
+
+
+def refresh_all(store: PriceStore, symbols, fetch, *, pause: float = REFRESH_PAUSE_SECONDS,
+                sleep=sleep) -> dict:
+    """Fetch each interval's history for every symbol and store it, intraday intervals first. Daily history is only
+    rewritten where it changed (daily_rows_to_write). The thread sleeps `pause` seconds between companies so that
+    requests keep being served. One failing interval does not stop the rest.
     Returns {interval: stored count, or None when that interval failed} and prints one line."""
     counts = {}
     for interval, period in REFRESH_INTERVALS:
         try:
             bars = fetch(list(symbols), period=period, interval=interval)
-            counts[interval] = sum(store.upsert(symbol, interval, rows) for symbol, rows in bars.items())
+            stored = store.recent_bars_many(list(bars), "1d", DAILY_CHECK_CLOSES) if interval == "1d" else {}
+            total = 0
+            for index, (symbol, rows) in enumerate(bars.items()):
+                if index:
+                    sleep(pause)
+                to_write = daily_rows_to_write(stored.get(symbol, []), rows) if interval == "1d" else rows
+                total += store.upsert(symbol, interval, to_write)
+            store.mark_changed()
+            counts[interval] = total
         except Exception as exc:
             counts[interval] = None
             print(f"price refresh {interval} failed: {_reason(exc)}", flush=True)
@@ -519,7 +643,9 @@ def refresh_all(store: PriceStore, symbols, fetch) -> dict:
 def poll_once(store: PriceStore, symbols, fetch) -> int:
     """Fetch the last day of 1-minute bars and store them. Raises on failure; the poller decides what to do."""
     bars = fetch(list(symbols), period=POLL_PERIOD, interval="1m")
-    return sum(store.upsert(symbol, "1m", rows) for symbol, rows in bars.items())
+    stored = sum(store.upsert(symbol, "1m", rows) for symbol, rows in bars.items())
+    store.mark_changed()
+    return stored
 
 
 class PricePoller:
@@ -612,7 +738,7 @@ def main(argv=None) -> int:
     if url is None:
         print("AOO_DATABASE_URL is not set. Add it to .env (see .env.example).", file=sys.stderr)
         return 2
-    if db.current_revision(url) != "0006":
+    if db.current_revision(url) != "0007":
         print("The v2 database is not migrated. Run: uv run --locked alembic upgrade head", file=sys.stderr)
         return 2
     counts = refresh_all(PriceStore(url), universe.SYMBOLS, yahoo.fetch_bars)

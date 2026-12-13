@@ -395,6 +395,7 @@ const isUnauthorised = (failure: unknown): boolean =>
 interface ReportProps {
   runId: string | null;
   runs: PageCommonProps["runs"];
+  portfolioId: PageCommonProps["portfolioId"];
   onSignedOut: PageCommonProps["onSignedOut"];
 }
 
@@ -411,7 +412,12 @@ interface FetchedRun {
   failure: unknown;
 }
 
-export default function Report({ runId, runs, onSignedOut }: ReportProps) {
+export default function Report({
+  runId,
+  runs,
+  portfolioId,
+  onSignedOut,
+}: ReportProps) {
   // Approved portfolio's run, looked up only when no run id is given.
   const [portfolioRun, setPortfolioRun] = useState<PortfolioRunState>({
     status: runId ? "skipped" : "loading",
@@ -425,9 +431,9 @@ export default function Report({ runId, runs, onSignedOut }: ReportProps) {
   });
 
   useEffect(() => {
-    if (runId) return undefined;
+    if (runId || !portfolioId) return undefined;
     let active = true;
-    getPortfolio().then(
+    getPortfolio(portfolioId).then(
       (portfolio) => {
         if (active) {
           setPortfolioRun({ status: "done", runId: portfolio?.run_id ?? null });
@@ -447,7 +453,7 @@ export default function Report({ runId, runs, onSignedOut }: ReportProps) {
     };
     // onSignedOut is read once per lookup; the lookup runs once per run id.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runId]);
+  }, [runId, portfolioId]);
 
   const newestId = runs?.[0]?.run_id ?? null;
   let id = runId ?? null;

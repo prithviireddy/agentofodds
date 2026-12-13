@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import {
   ApiError,
   getHealth,
   getMe,
+  getPortfolios,
   getRuns,
   getUniverse,
   getUsage,
@@ -10,7 +11,7 @@ import {
   logout,
 } from "./api";
 import { LOGIN_ERRORS, SESSION_ENDED, THEME_KEY } from "./format";
-import { Button, Notice, type Theme } from "./ui";
+import { Button, EmptyState, Notice, type Theme } from "./ui";
 import { Sidebar, SiteHead, TopBar } from "./components/Shell";
 import Home from "./pages/Home";
 import Company from "./pages/Company";
@@ -21,11 +22,19 @@ import Report from "./pages/Report";
 import Usage from "./pages/Usage";
 import HowItWorks from "./pages/HowItWorks";
 import Landing from "./pages/Landing";
+import NewPortfolio from "./pages/NewPortfolio";
+import Portfolios from "./pages/Portfolios";
+import {
+  readSavedPortfolio,
+  resolveChoice,
+  saveSavedPortfolio,
+} from "./portfolioState";
 import type { PageCommonProps, Route } from "./appTypes";
 import { isAppPath, legacyHashTarget, parseRoute } from "./router";
 import type {
   HealthResponse,
   MeResponse,
+  PortfolioSummary,
   RunListItem,
   UniverseResponse,
   UsageResponse,
@@ -80,7 +89,12 @@ export default function App() {
   // Company list from the backend; null when unavailable (the app still runs).
   const [universe, setUniverse] = useState<UniverseResponse | null>(null);
   const [watch, setWatch] = useState<WatchlistResponse | null>(null);
-  const [runs, setRuns] = useState<RunListItem[] | null>(null);
+  // Every run of the user, any portfolio. Pages get only the current portfolio's runs (see portfolioRuns).
+  const [allRuns, setAllRuns] = useState<RunListItem[] | null>(null);
+  const [portfolios, setPortfolios] = useState<PortfolioSummary[] | null>(null);
+  const [portfoliosFailed, setPortfoliosFailed] = useState(false);
+  // The portfolio this tab chose (or the last one chosen, for a new tab). Run links override it for the page shown.
+  const [savedId, setSavedId] = useState<string | null>(readSavedPortfolio);
   const [spend, setSpend] = useState<UsageResponse["budget"] | null>(null);
   const [notice, setNotice] = useState("");
   const [route, setRoute] = useState<Route>(startRoute);
@@ -95,12 +109,36 @@ export default function App() {
   // The company the route names, or the last one viewed, or the first company, for the sidebar and the page.
   const pageSymbol = route.symbol ?? lastSymbol ?? defaultSymbol ?? null;
   const companyHref = pageSymbol ? `/company/${pageSymbol}` : "/company";
-  const runningNow = Boolean(runs?.some((run) => run.status === "running"));
+  // The sidebar's running mark counts runs of every portfolio.
+  const runningNow = Boolean(allRuns?.some((run) => run.status === "running"));
+
+  // The current portfolio: a run link names its portfolio; otherwise the saved choice (or the first one).
+  // A run link is resolved from the run list, so the page never shows a run under the wrong portfolio.
+  const linkedRun =
+    route.runId && allRuns
+      ? (allRuns.find((run) => run.run_id === route.runId) ?? null)
+      : null;
+  const linkedPortfolio =
+    linkedRun && portfolios
+      ? (portfolios.find(
+          (item) => item.portfolio_id === linkedRun.portfolio_id,
+        ) ?? null)
+      : null;
+  const portfolio = linkedPortfolio ?? resolveChoice(portfolios, savedId);
+  const portfolioId = portfolio?.portfolio_id ?? null;
+  const portfolioRuns =
+    allRuns && portfolioId
+      ? allRuns.filter((run) => run.portfolio_id === portfolioId)
+      : null;
+  // A run link waits for the run list, so the page does not briefly show the previous portfolio.
+  const runPending = Boolean(route.runId) && allRuns === null;
 
   /** Drops the signed-in state and everything shown for it. */
   const endSession = (message = ""): void => {
     setMe(null);
-    setRuns(null);
+    setAllRuns(null);
+    setPortfolios(null);
+    setPortfoliosFailed(false);
     setWatch(null);
     setSpend(null);
     setNotice(message);
@@ -114,12 +152,26 @@ export default function App() {
     return false;
   };
 
-  const refreshRuns = (): Promise<void> =>
-    getRuns()
-      .then((value) => setRuns(value.runs ?? []))
+  const refreshPortfolios = (): Promise<void> =>
+    getPortfolios()
+      .then((value) => {
+        setPortfolios(value.portfolios ?? []);
+        setPortfoliosFailed(false);
+      })
       .catch((failure: unknown) => {
-        if (!onFailure(failure)) setRuns((prev) => prev ?? []);
+        if (!onFailure(failure)) setPortfoliosFailed(true);
       });
+
+  /** Refreshes the run list and the portfolio list (their values and states come from the same server state). */
+  const refreshRuns = (): Promise<void> =>
+    Promise.all([
+      getRuns()
+        .then((value) => setAllRuns(value.runs ?? []))
+        .catch((failure: unknown) => {
+          if (!onFailure(failure)) setAllRuns((prev) => prev ?? []);
+        }),
+      refreshPortfolios(),
+    ]).then(() => undefined);
 
   const refreshWatch = (): Promise<void> =>
     getWatchlist()
@@ -199,9 +251,15 @@ export default function App() {
       refreshWatch();
     }
     window.scrollTo(0, 0);
-    document
-      .querySelector<HTMLHeadingElement>("main h1")
-      ?.focus({ preventScroll: true });
+    // A page that has focused its own field in the content (the new portfolio name) keeps the focus.
+    const active = document.activeElement;
+    const ownField =
+      active instanceof HTMLInputElement && active.closest("main") !== null;
+    if (!ownField) {
+      document
+        .querySelector<HTMLHeadingElement>("main h1")
+        ?.focus({ preventScroll: true });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeVersion]);
 
@@ -216,6 +274,7 @@ export default function App() {
   }, [signedIn]);
 
   // While a run is going, the run list is polled so the Agents mark clears when it finishes.
+  // Any portfolio's run counts: the switcher and the journey follow the same list.
   useEffect(() => {
     if (!signedIn || !runningNow) return undefined;
     const timer = setInterval(() => {
@@ -252,6 +311,13 @@ export default function App() {
       // Storage can be blocked; the theme still applies for this visit.
     }
   }, [theme]);
+
+  // The saved choice follows the current portfolio (a run link changes it).
+  useEffect(() => {
+    if (!portfolioId || portfolioId === savedId) return;
+    setSavedId(portfolioId);
+    saveSavedPortfolio(portfolioId);
+  }, [portfolioId, savedId]);
 
   /** Moves to an app path with a new history entry. The same address does nothing. */
   const navigate = (path: string): void => {
@@ -293,6 +359,31 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /**
+   * Chooses another portfolio for this tab. The pages are remounted for it (see the keyed page below), so nothing
+   * from the previous portfolio stays on screen. From a run page the switch goes Home, since that run is another
+   * portfolio's.
+   */
+  const switchPortfolio = (id: string): void => {
+    setSavedId(id);
+    saveSavedPortfolio(id);
+    if (route.runId) navigate("/");
+  };
+
+  /** After a create: the new portfolio is added to the list, chosen, and the page goes Home. */
+  const onPortfolioCreated = (created: PortfolioSummary): void => {
+    setPortfolios((prev) => [
+      ...(prev ?? []).filter(
+        (item) => item.portfolio_id !== created.portfolio_id,
+      ),
+      created,
+    ]);
+    setSavedId(created.portfolio_id);
+    saveSavedPortfolio(created.portfolio_id);
+    navigate("/");
+    refreshPortfolios();
+  };
+
   const toggleTheme = () =>
     setTheme((current) => (current === "dark" ? "light" : "dark"));
 
@@ -311,7 +402,12 @@ export default function App() {
     universe,
     companies,
     watch,
-    runs,
+    runs: portfolioRuns,
+    portfolio,
+    portfolioId,
+    portfolios,
+    refreshPortfolios,
+    onPortfolioCreated,
     route,
     navigate,
     theme,
@@ -320,7 +416,25 @@ export default function App() {
     onSignedOut: () => endSession(SESSION_ENDED),
   };
 
-  let page = null;
+  /** The page for a signed-in route that depends on the current portfolio. */
+  const portfolioPage = (): ReactNode => {
+    switch (route.name) {
+      case "company":
+        return <Company {...common} symbol={pageSymbol} />;
+      case "new":
+        return <NewRun {...common} presetSymbol={route.query.symbol} />;
+      case "agents":
+        return <Agents {...common} runId={route.runId ?? null} />;
+      case "portfolio":
+        return <Portfolio {...common} />;
+      case "report":
+        return <Report {...common} runId={route.runId ?? null} />;
+      default:
+        return <Home {...common} />;
+    }
+  };
+
+  let page: ReactNode = null;
   if (!ready) {
     page = (
       <p className="status" role="status">
@@ -336,19 +450,60 @@ export default function App() {
       ) : (
         <Landing {...common} />
       );
+  } else if (route.name === "notfound") {
+    page = <NotFound />;
+  } else if (route.name === "how") {
+    page = <HowItWorks {...common} />;
+  } else if (route.name === "usage") {
+    page = <Usage {...common} />;
+  } else if (portfolios === null) {
+    page = portfoliosFailed ? (
+      <Notice tone="error">
+        Your portfolios could not be loaded. Reload the page to try again.
+      </Notice>
+    ) : (
+      <p className="status" role="status">
+        Loading your portfolios…
+      </p>
+    );
+  } else if (route.name === "portfolios") {
+    page = (
+      <Portfolios
+        portfolios={portfolios}
+        portfolioId={portfolioId}
+        refreshPortfolios={refreshPortfolios}
+        onSignedOut={() => endSession(SESSION_ENDED)}
+      />
+    );
+  } else if (route.name === "newPortfolio") {
+    page = (
+      <NewPortfolio
+        portfolios={portfolios}
+        onCreated={onPortfolioCreated}
+        onSignedOut={() => endSession(SESSION_ENDED)}
+      />
+    );
+  } else if (portfolio === null) {
+    page = (
+      <EmptyState
+        title="No portfolio yet"
+        body="Create a portfolio to start research. Each portfolio keeps its own companies, runs, approvals and value."
+        action={
+          <Button kind="primary" href="/portfolios/new">
+            New portfolio
+          </Button>
+        }
+      />
+    );
+  } else if (runPending) {
+    page = (
+      <p className="status" role="status">
+        Opening the run…
+      </p>
+    );
   } else {
-    const pages = {
-      home: <Home {...common} />,
-      company: <Company {...common} symbol={pageSymbol} />,
-      new: <NewRun {...common} presetSymbol={route.query.symbol} />,
-      agents: <Agents {...common} runId={route.runId ?? null} />,
-      portfolio: <Portfolio {...common} />,
-      report: <Report {...common} runId={route.runId ?? null} />,
-      usage: <Usage {...common} />,
-      how: <HowItWorks {...common} />,
-      notfound: <NotFound />,
-    };
-    page = pages[route.name] ?? <Home {...common} />;
+    // Keyed by the portfolio: a switch remounts the page, so no view keeps the previous portfolio's data.
+    page = <Fragment key={portfolioId ?? ""}>{portfolioPage()}</Fragment>;
   }
 
   const noticeBox =
@@ -405,6 +560,9 @@ export default function App() {
         runningNow={runningNow}
         spend={spend}
         me={me}
+        portfolios={portfolios}
+        current={portfolio}
+        onPickPortfolio={switchPortfolio}
         onSignOut={signOut}
       />
       <div className="main">

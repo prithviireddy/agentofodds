@@ -10,7 +10,7 @@ from backend.app.llm.fixture import FixtureLLM
 from backend.app.llm.port import LLMError
 from backend.app.v2 import fixture_data
 from backend.app.v2.graph import TOO_FEW_COMPANIES, build_graph, initial_state
-from backend.app.v2.store import MemoryStore
+from backend.app.v2.store import MemoryStore, default_portfolio_id
 
 
 def avoid_responder(role, system, user):
@@ -52,7 +52,7 @@ class GraphTestCase(unittest.TestCase):
         self.llm = FixtureLLM(responder)
         self.graph = build_graph(self.llm, self.store, InMemorySaver())
         self.run_id = "run-test-" + self.id().rsplit(".", 1)[-1]
-        self.store.create_run(self.run_id, "moderate", "user-a")
+        self.store.create_run(self.run_id, "moderate", "user-a", default_portfolio_id("user-a"))
         return self.graph
 
     def config(self):

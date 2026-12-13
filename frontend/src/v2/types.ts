@@ -100,6 +100,7 @@ export interface UniverseResponse {
 
 export interface RunListItem {
   run_id: string;
+  portfolio_id: string;
   profile: Profile;
   status: RunStatus;
   created_at: string;
@@ -370,6 +371,7 @@ export interface ProgressRecord {
 /** The full run view (service.py _render). */
 export interface RunView {
   run_id: string;
+  portfolio_id: string;
   profile: Profile;
   status: RunStatus;
   symbols: string[] | null;
@@ -418,6 +420,31 @@ export interface PortfolioResponse {
   cash: string;
   expected_volatility: number | null;
   holdings: PortfolioHolding[];
+}
+
+// ---- Portfolios ---------------------------------------------------------------------------------------------------
+
+/** The newest run of a portfolio, as listed in GET /api/v2/portfolios. */
+export interface PortfolioLatestRun {
+  run_id: string;
+  status: RunStatus;
+  created_at: string;
+}
+
+/** One portfolio in the list (GET /api/v2/portfolios, oldest first). value and gain_pct come from its approved book. */
+export interface PortfolioSummary {
+  portfolio_id: string;
+  name: string;
+  created_at: string;
+  run_count: number;
+  latest_run: PortfolioLatestRun | null;
+  has_book: boolean;
+  value: string | null;
+  gain_pct: number | null;
+}
+
+export interface PortfoliosResponse {
+  portfolios: PortfolioSummary[];
 }
 
 // ---- Prices -------------------------------------------------------------------------------------------------------

@@ -7,7 +7,14 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
-import { ApiError, decideRun, getEstimate, getRun, getRunUsage } from "../api";
+import {
+  ApiError,
+  decideRun,
+  getEstimate,
+  getRun,
+  getRunUsage,
+  getUniverse,
+} from "../api";
 import type { PageCommonProps } from "../appTypes";
 import type {
   CompanyState,
@@ -16,6 +23,7 @@ import type {
   RunListItem,
   RunStatus,
   RunUsageResponse,
+  UniverseResponse,
   Card,
   RunView as RunData,
 } from "../types";
@@ -229,6 +237,26 @@ function useTicker(active: boolean): void {
     const timer = setInterval(() => setTick((count) => count + 1), TICK_MS);
     return () => clearInterval(timer);
   }, [active]);
+}
+
+/** The configured fill date (the day purchases use), from the public universe. Cached; null until it loads. */
+let fillDateCache: string | null = null;
+function useFillDate(): string | null {
+  const [fillDate, setFillDate] = useState<string | null>(fillDateCache);
+  useEffect(() => {
+    if (fillDateCache !== null) return undefined;
+    let active = true;
+    getUniverse()
+      .then((data: UniverseResponse) => {
+        fillDateCache = data.fill_date;
+        if (active) setFillDate(data.fill_date);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+  return fillDate;
 }
 
 /** The estimate for a company count, cached. Null until it arrives. */
@@ -538,6 +566,7 @@ function RunView({
 
   useTicker(running);
   const estimate = useRunEstimate(total || null, onSignedOut);
+  const universeFillDate = useFillDate();
   const cost = useRunCost(runId, status, onSignedOut);
 
   const [picked, setPicked] = useState<string | null>(null);
@@ -716,17 +745,24 @@ function RunView({
     .filter(Boolean)
     .join(" · ");
 
-  const elapsedEnd = running ? undefined : (progress?.finished_at ?? null);
+  // A run that has stopped without a finish time (awaiting approval) ends at its last progress event.
+  const events = progress?.events ?? [];
+  const lastEventAt = events[events.length - 1]?.at ?? null;
+  const elapsedEnd = running
+    ? undefined
+    : (progress?.finished_at ?? lastEventAt);
   const elapsed =
-    !progress || (!running && !progress.finished_at)
+    !progress || (!running && !elapsedEnd)
       ? "—"
       : elapsedText(progress.started_at, elapsedEnd);
   const calls = estimate?.calls ?? null;
   const callsDone = progress?.calls_done ?? 0;
-  const callsText =
-    calls === null
-      ? `${countText(callsDone)} AI calls so far`
-      : `${countText(callsDone)} of ${countText(calls)} AI calls`;
+  // A rejected answer is asked again, so the count can pass the estimate while the run is still working.
+  const callsText = !running
+    ? `${countText(cost ? cost.calls : callsDone)} AI calls`
+    : calls !== null && callsDone <= calls
+      ? `${countText(callsDone)} of about ${countText(calls)} AI calls`
+      : `${countText(callsDone)} AI calls so far`;
   const estimatePart = estimate
     ? estimate.expected_usd === null || estimate.expected_usd === undefined
       ? "Estimated cost unknown"
@@ -749,12 +785,12 @@ function RunView({
         ? `This run's cost is unknown (${countText(recordedCalls)} AI ${recordedCalls === 1 ? "call" : "calls"})`
         : `This run cost ${usdText(cost.cost_usd)} (${countText(recordedCalls)} AI ${recordedCalls === 1 ? "call" : "calls"})`;
 
-  const fillDate = run.report?.data_sources?.fill_date ?? null;
+  const fillDate = run.report?.data_sources?.fill_date ?? universeFillDate;
   const holdingCount = Object.values(run.allocation?.weights ?? {}).filter(
     (weight) => Number(weight) > 0,
   ).length;
   const opensText = fillDate
-    ? `The paper portfolio opens at the close on ${dateLabel(fillDate)}.`
+    ? `The paper portfolio opens at the ${dateLabel(fillDate)} close.`
     : "The paper portfolio opens at the next market close.";
 
   // Approval: the decision is sent, and the run is replaced by the response.

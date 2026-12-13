@@ -51,7 +51,13 @@ interface ResearchLookup {
 
 export interface CompanyProps extends Pick<
   PageCommonProps,
-  "universe" | "companies" | "watch" | "runs" | "theme" | "onSignedOut"
+  | "universe"
+  | "companies"
+  | "watch"
+  | "runs"
+  | "theme"
+  | "onSignedOut"
+  | "portfolioId"
 > {
   symbol: string | null;
 }
@@ -304,6 +310,7 @@ export default function Company({
   runs,
   theme,
   onSignedOut,
+  portfolioId,
 }: CompanyProps) {
   const signOutRef = useRef(onSignedOut);
   signOutRef.current = onSignedOut;
@@ -329,7 +336,8 @@ export default function Company({
   useEffect(() => {
     let current = true;
     if (!symbol) return undefined;
-    getPortfolio()
+    if (!portfolioId) return undefined;
+    getPortfolio(portfolioId)
       .then((data) => {
         if (current)
           setPortfolio({ symbol, status: "done", data, error: null });
@@ -354,7 +362,7 @@ export default function Company({
     return () => {
       current = false;
     };
-  }, [symbol]);
+  }, [symbol, portfolioId]);
 
   // Latest research for this company: holding run first, then the newest runs.
   const portfolioReady =

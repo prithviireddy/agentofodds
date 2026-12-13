@@ -1,315 +1,395 @@
-import ArchitectureDiagram from "../components/ArchitectureDiagram";
-import { dateLabel, type Tone } from "../format";
-import { PageHeader, Rating, Region, StatusText } from "../ui";
+// "How it works": one page with two ways to use it. Reading mode is a normal page with a contents list. Presenting
+// mode is a full-window layer with one scene at a time. Both render the same scene components (pages/how/scenes).
+// The address keeps the presented scene as ?scene=<id>; this page never touches the router.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { PageCommonProps } from "../appTypes";
-import type { Confidence, Stance } from "../types";
+import { PARTS } from "./how/model";
+import { SCENES } from "./how/scenes";
+import { StepNav } from "./how/shared";
 import "../styles/how.css";
 
-const STATUS_TONES: Record<string, Tone> = {
-  Built: "good",
-  "Partly built": "warn",
-  Planned: "neutral",
-};
-
-// Deck module, how it is built, status, and an optional note shown in muted text under the status.
-interface ComponentRow {
-  module: string;
-  how: string | ((cutoff: string | null) => string);
-  status: string;
-  note?: string;
+interface View {
+  index: number;
+  step: number;
 }
 
-const COMPONENTS: ComponentRow[] = [
-  {
-    module: "Authentication",
-    how: "Google sign-in with an allowlist; each user sees only their own runs",
-    status: "Built",
-  },
-  {
-    module: "Financial data retrieval",
-    how: (cutoff) =>
-      `SEC 10-K filings and XBRL facts, Finnhub company news, Yahoo daily prices for the companies and SPY, stored as snapshots up to the configured cutoff${cutoff ? ` (currently ${cutoff})` : ""}`,
-    status: "Built",
-  },
-  {
-    module: "Price charts",
-    how: "Yahoo 1-minute, 5-minute and daily prices stored in PostgreSQL; refreshed every minute while the US market is open; display only, not used by the agents",
-    status: "Built",
-  },
-  {
-    module: "Agentic RAG",
-    how: "10-K passages embedded with pgvector; the top 5 passages per company are retrieved before research and cited in every finding",
-    status: "Built",
-    note: "retrieval runs before the agent rather than being chosen by it",
-  },
-  {
-    module: "Multi-agent analysis",
-    how: "Research Analyst with four skills: fundamentals, technicals, news, market context",
-    status: "Built",
-    note: "three agents instead of seven",
-  },
-  {
-    module: "Risk assessment",
-    how: "Portfolio & Risk Manager: eligibility, volatility, beta and correlation from Python",
-    status: "Partly built",
-    note: "no separate risk-revision loop",
-  },
-  {
-    module: "Portfolio management",
-    how: "Minimum-variance optimiser in Python within the risk profile's limits",
-    status: "Built",
-  },
-  {
-    module: "Validation",
-    how: "Critic checklist: five model checks plus a Python limits check; can send work back once",
-    status: "Built",
-  },
-  {
-    module: "Report",
-    how: "Report with allocation, research, critic review, data sources and limitations",
-    status: "Built",
-  },
-  {
-    module: "Monitoring and rebalancing",
-    how: "Performance since purchase, news since purchase, comparison with SPY",
-    status: "Planned",
-  },
-  {
-    module: "User profiling",
-    how: "Risk profile (conservative, moderate, aggressive); capital fixed at $100,000",
-    status: "Partly built",
-    note: "amount and horizon planned",
-  },
-  {
-    module: "Orchestration",
-    how: "LangGraph state graph with a saved checkpoint that pauses for your approval",
-    status: "Built",
-  },
-  {
-    module: "Language model",
-    how: "Claude through the Anthropic API, with LiteLLM as the fallback (deck: OpenAI or Gemini)",
-    status: "Built",
-  },
-  {
-    module: "Databases",
-    how: "One PostgreSQL database with the pgvector extension (deck: PostgreSQL plus a vector database)",
-    status: "Built",
-  },
-  {
-    module: "Web",
-    how: "FastAPI backend, React and Vite frontend",
-    status: "Built",
-  },
-  {
-    module: "LLM usage",
-    how: "Every paid model call is stored with its tokens and estimated cost, whatever the provider",
-    status: "Built",
-  },
-];
+const LAST = SCENES.length - 1;
 
-const AGENTS = [
-  {
-    name: "Research Analyst",
-    text: "Reads SEC filings, news and price history for each company and writes a cited research card with a stance.",
-    uses: "fundamentals, news, technicals and market-context tools; retrieved 10-K passages",
-  },
-  {
-    name: "Portfolio & Risk Manager",
-    text: "Turns the eligible companies into a minimum-variance portfolio within your risk profile's limits, then explains each weight.",
-    uses: "eligibility rules, minimum-variance optimiser, risk figures",
-  },
-  {
-    name: "Critic & Reporter",
-    text: "Checks the research and the portfolio against six tests, can send work back once, and writes the final report.",
-    uses: "six-point checklist, one revision round, report writer",
-  },
-];
+function sceneIndex(id: string | null): number {
+  return id === null ? -1 : SCENES.findIndex((scene) => scene.id === id);
+}
 
-const RATING_RULES = [
-  {
-    word: "Buy",
-    text: "Fundamentals are Positive, at least 3 of the 4 areas are Positive, and no serious risk is reported.",
-  },
-  {
-    word: "Avoid",
-    text: "Fundamentals are Negative, or a serious risk is reported. Avoid companies are not bought.",
-  },
-  {
-    word: "Hold",
-    text: "Everything else.",
-  },
-  {
-    word: "Confidence",
-    text: "High when all four areas have data and at least 3 agree. Low when two or more areas have no data. Otherwise Medium.",
-  },
-];
+function stepsOf(index: number): number {
+  return SCENES[index]?.steps ?? 1;
+}
 
-// Illustrative only: these are not real companies or real ratings.
-const RATING_EXAMPLES: {
-  stance: Stance;
-  confidence: Confidence;
-  text: string;
-}[] = [
-  {
-    stance: "BUY",
-    confidence: "high",
-    text: "Fundamentals, news and price trend are Positive, market is Mixed, and no serious risk is reported.",
-  },
-  {
-    stance: "HOLD",
-    confidence: "medium",
-    text: "Fundamentals are Mixed, news and price trend are Positive, market is Negative. No area is missing and only two agree.",
-  },
-  {
-    stance: "AVOID",
-    confidence: "low",
-    text: "Fundamentals are Negative. News and price trend have no data, so confidence is Low.",
-  },
-];
+/** One key press: the next inner step, else the first step of the next scene. */
+function forward(view: View): View {
+  if (view.step < stepsOf(view.index) - 1)
+    return { index: view.index, step: view.step + 1 };
+  if (view.index < LAST) return { index: view.index + 1, step: 0 };
+  return view;
+}
 
-const TEAM = [
-  "Kanikaram Medara Yashwanth Krishna",
-  "Reddygari Pruthvinath Reddy",
-  "Mannam Mrudhula",
-];
+/** One key press back: the previous inner step, else the last step of the previous scene. */
+function backward(view: View): View {
+  if (view.step > 0) return { index: view.index, step: view.step - 1 };
+  if (view.index > 0) {
+    return { index: view.index - 1, step: stepsOf(view.index - 1) - 1 };
+  }
+  return view;
+}
 
-/** Public page: how the system is built, against the Phase-1 design. Reads no run data. */
-export default function HowItWorks({
-  universe,
-}: Pick<PageCommonProps, "universe">) {
-  const cutoff = universe ? dateLabel(universe.cutoff) : null;
-  const fillLabel = universe ? dateLabel(universe.fill_date) : undefined;
+function firstOfPart(part: number): number {
+  return SCENES.findIndex((scene) => scene.part === part);
+}
+
+/** Editable fields keep their keys; the presentation keys do nothing there. */
+function isTyping(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
   return (
-    <>
-      <PageHeader
-        title="How Agent of Odds works"
-        lead="The Phase-1 design proposed seven specialised agents. The built system groups them into three agents with clear tools, coordinated by LangGraph."
-      />
+    target.isContentEditable ||
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement
+  );
+}
 
-      <div className="how-top">
-        <Region
-          title="Workflow"
-          labelledBy="how-workflow"
-          className="how-workflow"
-        >
-          <ArchitectureDiagram
-            cutoffLabel={cutoff ?? undefined}
-            fillLabel={fillLabel}
-          />
-          <ul className="how-legend" aria-label="Diagram legend">
-            <li>
-              <span className="how-swatch" aria-hidden="true" />
-              Built
-            </li>
-            <li>
-              <span className="how-tag">Partly built</span>
-            </li>
-            <li>
-              <span className="how-swatch is-planned" aria-hidden="true" />
-              Planned
-            </li>
-          </ul>
-        </Region>
+function readUrlScene(): number {
+  return sceneIndex(new URLSearchParams(window.location.search).get("scene"));
+}
 
-        <Region
-          title="Three agents"
-          labelledBy="how-agents"
-          className="how-agents-region"
-        >
-          {AGENTS.map((agent) => (
-            <article key={agent.name} className="how-agent">
-              <h3>{agent.name}</h3>
-              <p>{agent.text}</p>
-              <p className="how-uses">Uses: {agent.uses}</p>
-            </article>
-          ))}
-        </Region>
+function writeUrlScene(id: string | null): void {
+  const params = new URLSearchParams(window.location.search);
+  if (id === null) params.delete("scene");
+  else params.set("scene", id);
+  const query = params.toString();
+  window.history.replaceState(
+    null,
+    "",
+    `${window.location.pathname}${query ? `?${query}` : ""}`,
+  );
+}
+
+function elapsedText(ms: number): string {
+  const total = Math.floor(ms / 1000);
+  const minutes = Math.floor(total / 60);
+  const seconds = String(total % 60).padStart(2, "0");
+  return `${minutes}:${seconds}`;
+}
+
+/** Public page: explains the system. Reads no run data from the server and makes no AI call. */
+export default function HowItWorks(_props: Partial<PageCommonProps>) {
+  const [view, setView] = useState<View | null>(() => {
+    const index = readUrlScene();
+    return index >= 0 ? { index, step: 0 } : null;
+  });
+  const [timerOn, setTimerOn] = useState(false);
+  const [helpOn, setHelpOn] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const startedAt = useRef<number>(Date.now());
+  const fullscreenEntered = useRef(false);
+  const presenting = view !== null;
+
+  const exit = useCallback(() => {
+    setView(null);
+    fullscreenEntered.current = false;
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => undefined);
+    }
+  }, []);
+
+  const start = useCallback((index: number) => {
+    startedAt.current = Date.now();
+    setView({ index, step: 0 });
+    const root = document.documentElement;
+    if (root.requestFullscreen && !document.fullscreenElement) {
+      // Allowed only from a click; a refusal is fine, the layer still fills the window.
+      root.requestFullscreen().catch(() => undefined);
+    }
+  }, []);
+
+  const goTo = useCallback((id: string) => {
+    const index = sceneIndex(id);
+    if (index < 0) return;
+    setView((current) => (current ? { index, step: 0 } : current));
+  }, []);
+
+  // Reading mode: a link to another scene scrolls to its section.
+  const jumpInPage = useCallback((id: string) => {
+    document.getElementById(`scene-${id}`)?.scrollIntoView({ block: "start" });
+  }, []);
+
+  // Keep ?scene in the address while presenting; drop it when reading.
+  useEffect(() => {
+    writeUrlScene(view ? (SCENES[view.index]?.id ?? null) : null);
+  }, [view]);
+
+  // Back or Forward between two addresses of this page: follow the scene in the address.
+  useEffect(() => {
+    const onPop = () => {
+      const index = readUrlScene();
+      setView(index >= 0 ? { index, step: 0 } : null);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  // The browser leaving full screen (its own Esc, or F11) also leaves the presentation.
+  useEffect(() => {
+    const onChange = () => {
+      if (document.fullscreenElement) {
+        fullscreenEntered.current = true;
+      } else if (fullscreenEntered.current) {
+        fullscreenEntered.current = false;
+        setView(null);
+      }
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  // The page behind the layer does not scroll or show a scrollbar while presenting.
+  useEffect(() => {
+    if (!presenting) return undefined;
+    document.documentElement.classList.add("how-presenting");
+    return () => document.documentElement.classList.remove("how-presenting");
+  }, [presenting]);
+
+  // Presentation keys. Nothing here waits for an animation: a key always moves on at once.
+  useEffect(() => {
+    if (!presenting) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        isTyping(event.target) ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey
+      )
+        return;
+      const key = event.key;
+      if (key === "Escape") {
+        event.preventDefault();
+        exit();
+        return;
+      }
+      if (key === "ArrowRight" || key === "PageDown" || key === " ") {
+        event.preventDefault();
+        setView((current) => (current ? forward(current) : current));
+      } else if (key === "ArrowLeft" || key === "PageUp") {
+        event.preventDefault();
+        setView((current) => (current ? backward(current) : current));
+      } else if (key === "Home") {
+        event.preventDefault();
+        setView({ index: 0, step: 0 });
+      } else if (key === "End") {
+        event.preventDefault();
+        setView({ index: LAST, step: 0 });
+      } else if (/^[1-7]$/.test(key)) {
+        event.preventDefault();
+        const index = firstOfPart(Number(key));
+        if (index >= 0) setView({ index, step: 0 });
+      } else if (key === "t" || key === "T") {
+        setTimerOn((on) => !on);
+      } else if (key === "?") {
+        setHelpOn((on) => !on);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [presenting, exit]);
+
+  // The optional elapsed timer ticks once a second while it is shown.
+  useEffect(() => {
+    if (!presenting || !timerOn) return undefined;
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, [presenting, timerOn]);
+
+  if (view !== null) {
+    const scene = SCENES[view.index];
+    if (!scene) return null;
+    const part = PARTS.find((item) => item.number === scene.part);
+    const Component = scene.Component;
+    return createPortal(
+      <div className="how-present" role="region" aria-label="Presentation">
+        <div className="how-stage">
+          <div className="how-present-top">
+            <span className="how-present-part">
+              <span>
+                Part {scene.part} of {PARTS.length}
+              </span>
+              {part ? (
+                <span className="how-present-part-title">{part.title}</span>
+              ) : null}
+            </span>
+            <span>
+              Scene {view.index + 1} of {SCENES.length}
+            </span>
+          </div>
+          <div className="how-frame how-present-frame">
+            <section
+              className={`how-scene is-presenting${scene.id === "team" ? " is-cover" : ""}`}
+              aria-labelledby="how-scene-title"
+            >
+              <h1 id="how-scene-title" tabIndex={-1}>
+                {scene.title}
+              </h1>
+              {scene.lead ? (
+                <p className="how-scene-lead">{scene.lead}</p>
+              ) : null}
+              <div className="how-scene-body">
+                <Component
+                  key={scene.id}
+                  step={view.step}
+                  presenting
+                  onStep={(step) => setView({ index: view.index, step })}
+                  onGo={goTo}
+                />
+              </div>
+            </section>
+          </div>
+          <footer className="how-present-foot">
+            <div className="how-progress" aria-hidden="true">
+              {PARTS.map((item) => (
+                <span
+                  key={item.number}
+                  className={`how-progress-part${item.number === scene.part ? " is-current" : ""}${item.number < scene.part ? " is-done" : ""}`}
+                />
+              ))}
+            </div>
+            <span className="how-present-steps">
+              {scene.steps && scene.steps > 1
+                ? `Step ${view.step + 1} of ${scene.steps}`
+                : ""}
+            </span>
+            <span
+              className={`how-present-hint${view.index < 2 || helpOn ? " is-shown" : ""}`}
+            >
+              <span>Right or Space: next</span>
+              <span>Left: back</span>
+              <span>Esc: leave</span>
+              <span>?: this help</span>
+              {timerOn ? (
+                <span>Elapsed {elapsedText(now - startedAt.current)}</span>
+              ) : null}
+            </span>
+          </footer>
+        </div>
+      </div>,
+      document.body,
+    );
+  }
+
+  return (
+    <div className="how-reading">
+      <header className="how-head">
+        <div>
+          <h1 tabIndex={-1}>How Agent of Odds works</h1>
+          <p className="how-lead">
+            The Phase-1 design proposed seven specialised agents. The built
+            system groups them into three agents with clear tools, coordinated
+            by LangGraph.
+          </p>
+        </div>
+        <div className="how-head-actions">
+          <button
+            type="button"
+            className="how-button is-primary"
+            onClick={() => start(0)}
+          >
+            Start presentation
+          </button>
+        </div>
+      </header>
+
+      <div className="how-reading-grid">
+        <nav className="how-contents" aria-label="Contents">
+          <p className="how-contents-title">Contents</p>
+          <ol>
+            {PARTS.map((part) => (
+              <li key={part.number}>
+                <span className="how-contents-part">
+                  Part {part.number}: {part.title}
+                  <span className="how-contents-minutes">{part.minutes}</span>
+                </span>
+                <ul>
+                  {SCENES.filter((scene) => scene.part === part.number).map(
+                    (scene) => (
+                      <li key={scene.id}>
+                        <a href={`#scene-${scene.id}`}>{scene.title}</a>
+                      </li>
+                    ),
+                  )}
+                </ul>
+              </li>
+            ))}
+          </ol>
+        </nav>
+
+        <div className="how-sections">
+          {SCENES.map((scene, index) => {
+            const part = PARTS.find((item) => item.number === scene.part);
+            const startsPart =
+              index === 0 || SCENES[index - 1]?.part !== scene.part;
+            return (
+              <div key={scene.id}>
+                {startsPart && part ? (
+                  <p className="how-part-tag">
+                    <span>Part {part.number}</span>
+                    <span>{part.title}</span>
+                    <span>{part.minutes}</span>
+                  </p>
+                ) : null}
+                <ReadingScene index={index} onGo={jumpInPage} />
+              </div>
+            );
+          })}
+          <footer className="how-foot-note">
+            Major project phase 1, Department of CSE (AI &amp; ML), CMR College
+            of Engineering &amp; Technology, batch 91 (2026–2027).
+          </footer>
+        </div>
       </div>
+    </div>
+  );
+}
 
-      <Region title="System components" labelledBy="how-components">
-        <table className="how-table" aria-labelledby="how-components">
-          <thead>
-            <tr>
-              <th scope="col">Deck module</th>
-              <th scope="col">How it is built</th>
-              <th scope="col">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {COMPONENTS.map((row) => (
-              <tr key={row.module}>
-                <th scope="row">{row.module}</th>
-                <td>
-                  {typeof row.how === "function" ? row.how(cutoff) : row.how}
-                </td>
-                <td className="how-status-cell">
-                  <StatusText tone={STATUS_TONES[row.status]}>
-                    {row.status}
-                  </StatusText>
-                  {row.note ? (
-                    <span className="how-status-note">({row.note})</span>
-                  ) : null}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Region>
-
-      <Region title="How a rating is decided" labelledBy="how-rating">
-        <div className="how-rating-body">
-          <div>
-            <p className="how-rating-intro">
-              The analyst judges four areas: fundamentals, news, price trend and
-              market. Each area is Positive, Mixed, Negative or No data, with
-              one sentence of reason.
-            </p>
-            <dl className="how-rules">
-              {RATING_RULES.map((rule) => (
-                <div key={rule.word} className="how-rule">
-                  <dt>{rule.word}</dt>
-                  <dd>{rule.text}</dd>
-                </div>
-              ))}
-            </dl>
-            <p className="how-rating-intro">
-              A rating never changes the portfolio weights. The only effect is
-              that Avoid companies are not bought.
-            </p>
-          </div>
-          <div>
-            <p className="how-examples-note">Examples, not real companies.</p>
-            <ul className="how-examples">
-              {RATING_EXAMPLES.map((example) => (
-                <li key={example.stance}>
-                  <Rating
-                    stance={example.stance}
-                    confidence={example.confidence}
-                    showConfidence
-                  />
-                  <span>{example.text}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+/** One scene in reading mode: heading, the same component as presenting mode, and Back and Next for inner steps. */
+function ReadingScene({
+  index,
+  onGo,
+}: {
+  index: number;
+  onGo: (id: string) => void;
+}) {
+  const scene = SCENES[index];
+  const [step, setStep] = useState(0);
+  if (!scene) return null;
+  const Component = scene.Component;
+  const steps = scene.steps ?? 0;
+  return (
+    <section
+      id={`scene-${scene.id}`}
+      className="how-section"
+      aria-labelledby={`h-${scene.id}`}
+    >
+      <h2 id={`h-${scene.id}`}>{scene.title}</h2>
+      {scene.lead ? <p className="how-scene-lead">{scene.lead}</p> : null}
+      <div className="how-frame">
+        <div className="how-scene">
+          <Component
+            step={step}
+            presenting={false}
+            onStep={setStep}
+            onGo={onGo}
+          />
         </div>
-      </Region>
-
-      <Region title="Project" labelledBy="how-project">
-        <p className="how-project-lead">
-          Major project phase 1, Department of CSE (AI &amp; ML), CMR College of
-          Engineering &amp; Technology, batch 91 (2026–2027).
-        </p>
-        <div className="how-team">
-          <h3>Team</h3>
-          <ul>
-            {TEAM.map((name) => (
-              <li key={name}>{name}</li>
-            ))}
-          </ul>
-        </div>
-        <p className="how-guide">Guide: Dr. Anil Kumar, Assistant Professor.</p>
-      </Region>
-    </>
+      </div>
+      {steps > 1 ? (
+        <StepNav step={step} steps={steps} onStep={setStep} />
+      ) : null}
+    </section>
   );
 }

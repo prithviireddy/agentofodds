@@ -29,7 +29,13 @@ type SubmitError =
 
 export interface NewRunProps extends Pick<
   PageCommonProps,
-  "companies" | "runs" | "navigate" | "onSignedOut" | "refreshRuns"
+  | "companies"
+  | "runs"
+  | "navigate"
+  | "onSignedOut"
+  | "refreshRuns"
+  | "portfolio"
+  | "portfolioId"
 > {
   presetSymbol?: string;
 }
@@ -164,6 +170,8 @@ export default function NewRun({
   navigate,
   onSignedOut,
   refreshRuns,
+  portfolio,
+  portfolioId,
 }: NewRunProps) {
   const [profile, setProfile] = useState<Profile>("moderate");
   const [picked, setPicked] = useState<string[] | null>(null);
@@ -192,10 +200,15 @@ export default function NewRun({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || tooFew) return;
+    if (!portfolioId) return;
     setBusy(true);
     setError(null);
     try {
-      const run = await startRun(profile, companies ? selected : undefined);
+      const run = await startRun(
+        portfolioId,
+        profile,
+        companies ? selected : undefined,
+      );
       if (!run?.run_id) {
         setBusy(false);
         setError({ kind: "message", text: "The server did not return a run." });
@@ -217,18 +230,20 @@ export default function NewRun({
     }
   }
 
+  // Only a run of this portfolio blocks a new one; other portfolios can run at the same time.
   const running = (runs ?? []).find((item) => item.status === "running");
+  const name = portfolio?.name ?? "this portfolio";
 
   return (
     <>
       <PageHeader
         title="New research run"
-        lead="Choose a risk profile and companies. The agents research them, build a portfolio and stop for your approval."
+        lead={`For ${name}. Choose a risk profile and companies. The agents research them, build a portfolio and stop for your approval.`}
       />
-      {error?.kind === "running" ? (
+      {error?.kind === "running" || running ? (
         <div className="np-notice">
           <Notice tone="error">
-            A research run is already going.{" "}
+            {name} already has a research run going.{" "}
             <a href={running ? `/agents/${running.run_id}` : "/agents"}>
               Open it to watch it finish.
             </a>
@@ -275,7 +290,11 @@ export default function NewRun({
             <div className="np-run">
               <RunEstimate count={estimateCount} state={estimate} />
               <div className="np-actions">
-                <Button kind="primary" type="submit" disabled={busy || tooFew}>
+                <Button
+                  kind="primary"
+                  type="submit"
+                  disabled={busy || tooFew || Boolean(running)}
+                >
                   {busy ? "Starting…" : "Run research"}
                 </Button>
                 {!busy && presetHint ? (

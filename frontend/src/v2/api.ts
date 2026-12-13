@@ -7,6 +7,8 @@ import type {
   LogoutResponse,
   MeResponse,
   PortfolioResponse,
+  PortfolioSummary,
+  PortfoliosResponse,
   Profile,
   RunListResponse,
   RunUsageResponse,
@@ -46,20 +48,22 @@ function errorFields(value: unknown): { message?: string; status?: string } {
 
 /**
  * Calls the v2 API. Non-2xx responses throw an ApiError with the server's message.
- * This is the only place where a response body is trusted as a typed value: the server's contract is typed in
- * types.ts, and the body is cast to the caller's type here and nowhere else.
+ * A body makes the call a POST unless `method` says otherwise. This is the only place where a response body is
+ * trusted as a typed value: the server's contract is typed in types.ts, and the body is cast to the caller's type here.
  */
-async function api<T>(path: string, body?: unknown): Promise<T> {
-  const response = await fetch(
-    path,
-    body === undefined
-      ? {}
-      : {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        },
-  );
+async function api<T>(
+  path: string,
+  body?: unknown,
+  method?: "PATCH" | "DELETE",
+): Promise<T> {
+  const init: RequestInit = {
+    method: method ?? (body === undefined ? "GET" : "POST"),
+  };
+  if (body !== undefined) {
+    init.headers = { "Content-Type": "application/json" };
+    init.body = JSON.stringify(body);
+  }
+  const response = await fetch(path, init);
   let value: unknown = null;
   try {
     value = await response.json();
@@ -80,17 +84,47 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
 export const getHealth = () => api<HealthResponse>("/api/v2/health");
 export const getMe = () => api<MeResponse>("/api/v2/me");
 export const getUniverse = () => api<UniverseResponse>("/api/v2/universe");
-/** Starts a run. `symbols` is omitted (all companies) when undefined. */
-export const startRun = (profile: Profile, symbols?: string[]) =>
-  api<RunView>("/api/v2/runs", { profile, symbols });
+/** Starts a research run for one portfolio. `symbols` is omitted (all companies) when undefined. */
+export const startRun = (
+  portfolioId: string,
+  profile: Profile,
+  symbols?: string[],
+) =>
+  api<RunView>("/api/v2/runs", { portfolio_id: portfolioId, profile, symbols });
 export const getRun = (id: string) =>
   api<RunView>(`/api/v2/runs/${encodeURIComponent(id)}`);
 /** The user's runs, newest first: { runs: [{ run_id, profile, status, created_at }] }. */
 export const getRuns = () => api<RunListResponse>("/api/v2/runs");
 /** Watchlist: market state and last price, change and price line for every company. */
 export const getWatchlist = () => api<WatchlistResponse>("/api/v2/watchlist");
-/** The latest approved portfolio. Rejects with ApiError status 404 (code no_portfolio) when there is none. */
-export const getPortfolio = () => api<PortfolioResponse>("/api/v2/portfolio");
+/**
+ * The approved portfolio (book) of one portfolio, valued at the last stored price. Rejects with ApiError status 404
+ * (code no_portfolio) when that portfolio has no approved book yet.
+ */
+export const getPortfolio = (portfolioId: string) =>
+  api<PortfolioResponse>(
+    `/api/v2/portfolio?portfolio_id=${encodeURIComponent(portfolioId)}`,
+  );
+/** The user's portfolios, oldest first, each with its latest run, value and gain. */
+export const getPortfolios = () =>
+  api<PortfoliosResponse>("/api/v2/portfolios");
+/** Creates a portfolio. Resolves to its summary (201). */
+export const createPortfolio = (name: string) =>
+  api<PortfolioSummary>("/api/v2/portfolios", { name });
+/** Renames a portfolio. */
+export const renamePortfolio = (portfolioId: string, name: string) =>
+  api<PortfolioSummary>(
+    `/api/v2/portfolios/${encodeURIComponent(portfolioId)}`,
+    { name },
+    "PATCH",
+  );
+/** Hides a portfolio (its records are kept). Resolves with no body (204). */
+export const deletePortfolio = (portfolioId: string) =>
+  api<void>(
+    `/api/v2/portfolios/${encodeURIComponent(portfolioId)}`,
+    undefined,
+    "DELETE",
+  );
 export const decideRun = (id: string, proposal_id: string, approved: boolean) =>
   api<RunView>(`/api/v2/runs/${encodeURIComponent(id)}/approve`, {
     proposal_id,
@@ -125,7 +159,3 @@ export const getEstimate = (companies: number) =>
 /** Recorded AI-call totals for one of the user's runs. */
 export const getRunUsage = (runId: string) =>
   api<RunUsageResponse>(`/api/v2/usage/runs/${encodeURIComponent(runId)}`);
-
-/** Starts a research run. Resolves to the run at once with status "running"; 409 run_in_progress when one is already going. */
-export const postRun = (profile: Profile, symbols?: string[]) =>
-  startRun(profile, symbols);

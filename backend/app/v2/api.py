@@ -25,6 +25,11 @@ USAGE_RANGES = ('today', '7d', '30d', 'all')
 class StartBody(BaseModel):
     profile: str
     symbols: list[str] | None = None  # None means every company; otherwise checked by the service
+    portfolio_id: str | None = None  # None means the user's oldest active portfolio
+
+
+class NameBody(BaseModel):
+    name: str  # trimmed and checked by the service (422 invalid_name)
 
 
 class ApproveBody(BaseModel):
@@ -102,13 +107,31 @@ def create_app(service, auth: AuthSettings, oauth_client=None, dist_dir: Path | 
     def get_universe():
         return service.universe()
 
+    @app.get("/api/v2/portfolios")
+    def list_portfolios(request: Request):
+        return service.list_portfolios(current_user(request)["user_id"])
+
+    @app.post("/api/v2/portfolios", status_code=201)
+    def create_portfolio(body: NameBody, request: Request):
+        return service.create_portfolio(current_user(request)["user_id"], body.name)
+
+    @app.patch("/api/v2/portfolios/{portfolio_id}")
+    def rename_portfolio(portfolio_id: str, body: NameBody, request: Request):
+        return service.rename_portfolio(current_user(request)["user_id"], portfolio_id, body.name)
+
+    @app.delete("/api/v2/portfolios/{portfolio_id}", status_code=204)
+    def archive_portfolio(portfolio_id: str, request: Request):
+        service.archive_portfolio(current_user(request)["user_id"], portfolio_id)
+        return Response(status_code=204)
+
     @app.post("/api/v2/runs")
     def start_run(body: StartBody, request: Request):
-        return service.start(body.profile, user_id=current_user(request)["user_id"], symbols=body.symbols)
+        return service.start(body.profile, user_id=current_user(request)["user_id"],
+                             portfolio_id=body.portfolio_id, symbols=body.symbols)
 
     @app.get("/api/v2/runs")
-    def list_runs(request: Request):
-        return service.list_runs(current_user(request)["user_id"])
+    def list_runs(request: Request, portfolio_id: str | None = Query(None)):
+        return service.list_runs(current_user(request)["user_id"], portfolio_id)
 
     @app.get("/api/v2/runs/{run_id}")
     def get_run(run_id: str, request: Request):
@@ -126,8 +149,8 @@ def create_app(service, auth: AuthSettings, oauth_client=None, dist_dir: Path | 
         return prices.watchlist()
 
     @app.get("/api/v2/portfolio")
-    def get_portfolio(request: Request):
-        return service.portfolio(current_user(request)["user_id"])
+    def get_portfolio(request: Request, portfolio_id: str | None = Query(None)):
+        return service.portfolio(current_user(request)["user_id"], portfolio_id)
 
     @app.get("/api/v2/prices/{symbol}")
     def get_prices(symbol: str, request: Request, range_name: str = Query("1d", alias="range")):
@@ -204,6 +227,7 @@ def create_app(service, auth: AuthSettings, oauth_client=None, dist_dir: Path | 
             request.session.clear()
             return RedirectResponse("/?login_error=not_allowed", status_code=302)
         user_id = service.store.upsert_user(info["sub"], email, info.get("name"))
+        service.store.ensure_default_portfolio(user_id)  # a new user starts with "My portfolio"
         request.session.clear()
         request.session["user_id"] = user_id
         return RedirectResponse("/", status_code=302)

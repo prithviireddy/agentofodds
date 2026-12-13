@@ -114,7 +114,7 @@ def setUpModule():
     if not URL:
         raise unittest.SkipTest("AOO_TEST_DATABASE_URL is not set")
     with psycopg.connect(URL, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS paper_books, price_bars, llm_calls, runs, users, passages, query_vectors, source_snapshots, alembic_version")
+        conn.execute("DROP TABLE IF EXISTS paper_books, price_bars, llm_calls, runs, portfolios, users, passages, query_vectors, source_snapshots, alembic_version")
     db.upgrade(URL)
     for patcher in (unittest.mock.patch.multiple(universe, **FIXTURE_DATES),
                     unittest.mock.patch.object(snapshot_data, "CUTOFF_DATE", "2025-12-31")):

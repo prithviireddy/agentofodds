@@ -12,9 +12,10 @@ const APP_HEADS = new Set([
   "portfolio",
   "usage",
   "how-it-works",
+  "portfolios",
 ]);
 
-/** Pages that take no id: the path must be exactly /new, /portfolio, /usage or /how-it-works. */
+/** Pages that take no id: the path must be exactly /new, /portfolio, /usage or /how-it-works. /portfolios and /portfolios/new are handled in parseRoute. */
 const SINGLE = new Set(["new", "portfolio", "usage", "how-it-works"]);
 
 function notFound(query: Record<string, string>): Route {
@@ -45,6 +46,12 @@ export function parseRoute(pathname: string, search = ""): Route {
   const [head, id] = parts;
   if (head === undefined) return { name: "home", query };
   if (!APP_HEADS.has(head)) return notFound(query);
+  if (head === "portfolios") {
+    if (parts.length === 1) return { name: "portfolios", query };
+    if (parts.length === 2 && id === "new")
+      return { name: "newPortfolio", query };
+    return notFound(query);
+  }
   if (SINGLE.has(head)) {
     if (parts.length !== 1) return notFound(query);
     if (head === "how-it-works") return { name: "how", query };

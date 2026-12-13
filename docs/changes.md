@@ -2,6 +2,12 @@
 
 Updated: 2026-12-08. This file records dated changes; [platform documentation](platform/README.md) owns current contracts. Add new entries at the top and preserve previous outcomes without presenting them as fresh verification.
 
+## 2026-12-13 — Presentation inside the website, and multiple portfolios
+
+- **Presentation:** "How it works" is now a 16-screen interactive presentation for the panel, driven by a real recorded run. It follows one company from choice to purchase, and has a live rating-rule tester and a replay of the run ([FEAT-0011](feats/FEAT-0011-interactive-how-it-works.md)).
+- **Portfolios:** each user can keep several named portfolios with their own runs, approvals and holdings. Migration 0007 moved existing signed-in runs into "My portfolio" ([FEAT-0012](feats/FEAT-0012-multiple-portfolios.md)).
+- **Speed:** latest quotes are cached for 15 seconds and read in bulk, so pages no longer wait for the price refresh after a restart.
+
 ## 2026-12-13 — Trading dashboard, live runs, ratings, charts and usage tracking
 
 - **Dashboard:** new desktop design from an owner-approved mockup, true black by default with a light theme. The research board fills in while a run is going ([FEAT-0009](feats/FEAT-0009-dashboard-and-live-runs.md)). The v2 website is now React in strict TypeScript.

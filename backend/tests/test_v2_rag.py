@@ -25,7 +25,7 @@ def setUpModule():
     if not URL:
         raise unittest.SkipTest("AOO_TEST_DATABASE_URL is not set")
     with psycopg.connect(URL, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS paper_books, price_bars, llm_calls, runs, users, passages, query_vectors, source_snapshots, alembic_version")
+        conn.execute("DROP TABLE IF EXISTS paper_books, price_bars, llm_calls, runs, portfolios, users, passages, query_vectors, source_snapshots, alembic_version")
     db.upgrade(URL)
     db.upgrade(URL)
 
@@ -37,8 +37,8 @@ def passage(passage_id, symbol, filed, embedding, text="filler text"):
 
 
 class MigrationTests(unittest.TestCase):
-    def test_revision_is_0006_after_repeated_upgrade(self):
-        self.assertEqual(db.current_revision(URL), "0006")
+    def test_revision_is_0007_after_repeated_upgrade(self):
+        self.assertEqual(db.current_revision(URL), "0007")
 
     def test_tables_and_vector_extension_exist(self):
         with psycopg.connect(URL) as conn:

@@ -4,6 +4,7 @@ Same interface as fixture_data. Everything is read from the database once and ca
 Runs never call SEC, Yahoo, Finnhub or the embedding provider; `ingest --live` is the only live step.
 """
 import json
+import threading
 from datetime import date, datetime
 
 import numpy as np
@@ -191,7 +192,15 @@ def _fill(histories: dict, fetched: dict, index: list[str]) -> dict:
             "quotes": quotes}
 
 
+_load_lock = threading.Lock()  # parallel runs may ask for the data at the same moment
+
+
 def _load() -> dict:
+    with _load_lock:
+        return _load_unlocked()
+
+
+def _load_unlocked() -> dict:
     if _cache:
         return _cache
     url, key = _connection()

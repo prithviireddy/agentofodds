@@ -17,8 +17,8 @@ export interface PortfolioStripProps {
   navigate?: (path: string) => void;
 }
 
-// The top strip of the home page: the practice portfolio's value, its gain since purchase and the expected swing.
-// Every figure is from the API; a null total shows a dash.
+// The top strip of the home page: the portfolio's value, its gain since purchase and the expected swing, once it has
+// an approved book. Every figure is from the API; a null total shows a dash. Without a book, Home shows the journey.
 export default function PortfolioStrip({
   portfolio,
   status,
@@ -43,19 +43,10 @@ export default function PortfolioStrip({
     );
   }
 
-  if (status === "none" || !portfolio) {
+  if (!portfolio) {
     return (
-      <section className="strip strip-empty">
-        <div className="strip-empty-text">
-          <h2 className="strip-empty-title">No approved portfolio yet.</h2>
-          <p className="strip-empty-body">
-            Run the agents to research companies and build one. Nothing is
-            bought for real.
-          </p>
-        </div>
-        <Button kind="primary" href="/new">
-          New research run
-        </Button>
+      <section className="strip strip-state">
+        <p role="status">Loading your portfolio…</p>
       </section>
     );
   }

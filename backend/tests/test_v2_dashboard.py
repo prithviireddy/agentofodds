@@ -28,7 +28,7 @@ from backend.app.v2.graph import build_graph, initial_state
 from backend.app.v2.market_hours import NEW_YORK, next_open
 from backend.app.v2.progress import ProgressStore
 from backend.app.v2.service import CRASH_ERROR, INTERRUPTED_ERROR, RUN_IN_PROGRESS, RunService, ServiceError
-from backend.app.v2.store import MemoryStore, PostgresStore
+from backend.app.v2.store import MemoryStore, PostgresStore, default_portfolio_id
 from backend.tests.test_v2_api import FakeOAuth, sign_in
 
 BASE_URL = "http://localhost:8770"
@@ -44,7 +44,7 @@ def setUpModule():
     URL = settings.database_url(test=True)
     if URL:  # same reset as the other DB-backed test modules
         with psycopg.connect(URL, autocommit=True) as conn:
-            conn.execute("DROP TABLE IF EXISTS paper_books, price_bars, llm_calls, runs, passages, query_vectors, "
+            conn.execute("DROP TABLE IF EXISTS paper_books, price_bars, llm_calls, runs, portfolios, passages, query_vectors, "
                          "source_snapshots, users, alembic_version")
         db.upgrade(URL)
 
@@ -269,7 +269,7 @@ class FiguresAndRunListTests(unittest.TestCase):
         service, store = make_service(fixture_data.default_responder, background=False)
         expected = service.start("moderate", user_id="user-a")["figures"]
         run_id = "run-old-" + uuid.uuid4().hex
-        store.create_run(run_id, "moderate", "user-a")
+        store.create_run(run_id, "moderate", "user-a", default_portfolio_id("user-a"))
         state = initial_state(run_id, "moderate", fixture_data)
         del state["figures"]  # a run saved before figures were stored
         service.graph.invoke(state, {"configurable": {"thread_id": run_id}})
@@ -285,7 +285,7 @@ class FiguresAndRunListTests(unittest.TestCase):
         service.start("moderate", user_id="user-b")
         runs = service.list_runs("user-a")["runs"]
         self.assertEqual([run["run_id"] for run in runs], [second, first])
-        self.assertEqual(set(runs[0]), {"run_id", "profile", "status", "created_at"})
+        self.assertEqual(set(runs[0]), {"run_id", "profile", "status", "created_at", "portfolio_id"})
         self.assertEqual(runs[0]["profile"], "conservative")
         self.assertEqual(service.list_runs("user-c")["runs"], [])
 
@@ -293,8 +293,8 @@ class FiguresAndRunListTests(unittest.TestCase):
         service, store = make_service(fixture_data.default_responder)
         interrupted = "run-int-" + uuid.uuid4().hex
         waiting = "run-wait-" + uuid.uuid4().hex
-        store.create_run(interrupted, "moderate", "user-a")
-        store.create_run(waiting, "moderate", "user-a")
+        store.create_run(interrupted, "moderate", "user-a", default_portfolio_id("user-a"))
+        store.create_run(waiting, "moderate", "user-a", default_portfolio_id("user-a"))
         store.set_status(waiting, "awaiting_approval")
         self.assertEqual(service.view(interrupted, user_id="user-a")["status"], "running")
         self.assertEqual(store.fail_interrupted_runs(), 1)
@@ -340,6 +340,17 @@ class FakePriceStore:
             if row["ts"].date() == day:
                 return row["close"]
         return None
+
+    generation = 0  # the real store counts writes; the fake never writes
+
+    def recent_bars_many(self, symbols, interval, limit):
+        return {symbol: self.recent_bars(symbol, interval, limit) for symbol in symbols
+                if self.bars(symbol, interval)}
+
+    def daily_closes_on(self, symbols, day):
+        rows = {symbol: row["close"] for symbol in symbols for row in self.daily.get(symbol, [])
+                if row["ts"].date() == day}
+        return rows
 
 
 def session_minutes(day, count, start_close):
@@ -512,13 +523,13 @@ class PortfolioTests(unittest.TestCase):
     def test_purchase_uses_the_new_york_date_of_the_execution_time(self):
         seen = []
         service = self.valuation(daily_aaa=100.0, last_aaa=110.0)
-        original = service.store.daily_close
+        original = service.store.daily_closes_on
 
-        def spy(symbol, day):
+        def spy(symbols, day):  # PriceService reads the closes of a date in one call
             seen.append(day)
-            return original(symbol, day)
+            return original(symbols, day)
 
-        service.store.daily_close = spy
+        service.store.daily_closes_on = spy
         # 02:30 UTC on 16 June is still 15 June in New York.
         book = {"run_id": "run-x", "profile": "moderate", "opened_at": "x",
                 "plan": {"execution_at": "2026-06-16T02:30:00+00:00",
@@ -692,16 +703,17 @@ class PostgresDashboardStoreTests(unittest.TestCase):
             self.skipTest("AOO_TEST_DATABASE_URL is not set")
         self.store = PostgresStore(URL)
         self.user = self.store.upsert_user("sub-" + uuid.uuid4().hex, "t@example.com", "Test")
+        self.store.ensure_default_portfolio(self.user)
 
     def test_list_book_and_interrupted_runs(self):
         first, second = "run-" + uuid.uuid4().hex, "run-" + uuid.uuid4().hex
-        self.store.create_run(first, "moderate", self.user)
-        self.store.create_run(second, "conservative", self.user)
-        runs = self.store.list_runs(self.user, 30)
+        self.store.create_run(first, "moderate", self.user, default_portfolio_id(self.user))
+        self.store.create_run(second, "conservative", self.user, default_portfolio_id(self.user))
+        runs = self.store.list_runs(default_portfolio_id(self.user), 30)
         self.assertEqual([run["run_id"] for run in runs], [second, first])
-        self.assertIsNone(self.store.latest_book(self.user))
+        self.assertIsNone(self.store.latest_book(default_portfolio_id(self.user)))
         self.store.open_book(first, "proposal-" + uuid.uuid4().hex, {"execution_at": "x", "balances": {}})
-        book = self.store.latest_book(self.user)
+        book = self.store.latest_book(default_portfolio_id(self.user))
         self.assertEqual((book["run_id"], book["profile"]), (first, "moderate"))
         self.store.set_status(second, "awaiting_approval")
         self.store.set_status(first, "running")

@@ -1,0 +1,1484 @@
+/* Scene 6, "Follow one company": the path line, the stage and the eight stage visuals. Presenting size is fixed so
+   the scene never scrolls at 1366x768 or 1920x1080. Colour: amber only for the followed company and the current step;
+   teal and red only for up and down, pass and ratings; everything else is white or grey. */
+
+.path-root {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 20px;
+  line-height: 1.35;
+}
+
+.path-root .path-small {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.path-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.path-root .how-picker-button {
+  font-size: 20px;
+  padding: 6px 14px;
+}
+
+/* ---------- The path line ---------- */
+
+.path-line {
+  position: relative;
+  padding: 28px 0 28px;
+  flex: 0 0 auto;
+}
+
+.path-steps {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+
+.path-steps::before {
+  content: "";
+  position: absolute;
+  left: 6.25%;
+  right: 6.25%;
+  top: 16px;
+  height: 2px;
+  background: var(--line);
+}
+
+.path-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  transition: opacity 0.3s ease;
+}
+
+.path-step.is-off {
+  opacity: 0.35;
+}
+
+.path-dot {
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  padding: 0;
+  cursor: pointer;
+  position: relative;
+  z-index: 1;
+}
+
+.path-step.is-done .path-dot {
+  border-color: var(--ink);
+}
+
+.path-step.is-current .path-dot {
+  background: var(--act);
+  border-color: var(--act);
+  color: var(--act-ink);
+}
+
+.path-step-label {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
+  color: var(--muted);
+}
+
+.path-step.is-done .path-step-label,
+.path-step.is-current .path-step-label {
+  color: var(--ink);
+}
+
+.path-step.is-current .path-step-label {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.path-token {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  padding: 4px 14px;
+  background: var(--act);
+  color: var(--act-ink);
+  font-size: 22px;
+  font-weight: 700;
+  white-space: nowrap;
+  z-index: 2;
+  transition: left 0.6s ease;
+}
+
+.path-token.is-parked {
+  background: var(--panel);
+  color: var(--ink);
+  border: 2px solid var(--act);
+  padding: 2px 12px;
+}
+
+.path-fade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  background: var(--bg);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* The send-back loop: from step 7 down and back to step 4 along the path, dashed because it was not used. */
+.path-loop {
+  position: absolute;
+  bottom: 0;
+  height: 26px;
+  border: 2px dashed var(--muted);
+  border-top: none;
+  border-radius: 0 0 10px 10px;
+  pointer-events: none;
+}
+
+.path-loop::before {
+  content: "";
+  position: absolute;
+  left: -9px;
+  top: -2px;
+  border-left: 8px solid transparent;
+  border-right: 8px solid transparent;
+  border-bottom: 11px solid var(--muted);
+}
+
+.path-loop-text {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  transform: translateX(-50%);
+  font-size: 18px;
+  white-space: nowrap;
+  color: var(--muted);
+  background: var(--panel);
+  padding: 0 8px;
+}
+
+/* ---------- The stage ---------- */
+
+.path-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+
+.path-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+.path-sentence {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.3;
+  font-weight: 600;
+  color: var(--ink);
+  max-width: 980px;
+}
+
+.path-who {
+  flex: 0 0 auto;
+  font-size: 20px;
+}
+
+.path-stopped-note {
+  margin: 6px 0 0;
+  font-size: 20px;
+  color: var(--muted);
+}
+
+.path-stage {
+  flex: 1;
+  min-height: 0;
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+.path-caption {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.path-count {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.path-big {
+  margin: 0;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.path-value {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.path-real {
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: 22px;
+  color: var(--ink);
+}
+
+.path-inline-value {
+  font-size: 28px;
+  color: var(--ink);
+}
+
+/* ---------- Motion: plays once when entered going forward; .is-instant shows the finished state ---------- */
+
+.path-rise {
+  animation: path-rise 0.6s ease both;
+}
+
+.path-grow {
+  animation: path-grow 0.7s ease both;
+  transform-origin: left center;
+}
+
+.path-draw {
+  animation: path-reveal 1.4s ease-out both;
+}
+
+/* The price chart is revealed left to right by clipping its box; the stroke itself is never dashed. */
+@keyframes path-reveal {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes path-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes path-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .path-rise,
+  .path-grow,
+  .path-draw,
+  .path-token,
+  .path-step {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ---------- Stage 1: You choose ---------- */
+
+.path-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 32px;
+  flex: 1;
+  min-height: 0;
+}
+
+.path-wall {
+  min-width: 0;
+}
+
+.path-tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.path-tile {
+  border: 1px solid var(--line);
+  padding: 10px 0;
+  text-align: center;
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.path-tile.is-followed {
+  background: var(--act);
+  border-color: var(--act);
+  color: var(--act-ink);
+}
+
+.path-profile {
+  border-left: 1px solid var(--line);
+  padding-left: 32px;
+  min-width: 0;
+}
+
+.path-limit {
+  margin: 0 0 22px;
+  display: flex;
+  flex-direction: column;
+}
+
+.path-limit-value {
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.path-limit-name {
+  font-size: 22px;
+  color: var(--muted);
+}
+
+/* ---------- Stage 2: Collect the data ---------- */
+
+.path-collect {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.2fr) 36px minmax(0, 0.95fr) 36px minmax(0, 1.6fr)
+    36px 150px;
+  align-items: stretch;
+}
+
+.path-stream {
+  min-width: 0;
+  padding: 0 4px;
+}
+
+.path-stream-head {
+  margin: 8px 0 2px;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.path-stream-head .path-change {
+  font-size: 28px;
+  margin-left: 6px;
+}
+
+.path-flow {
+  align-self: center;
+  position: relative;
+  height: 2px;
+  background: var(--muted);
+  margin: 0 4px;
+}
+
+.path-flow::after {
+  content: "";
+  position: absolute;
+  right: -2px;
+  top: -5px;
+  border-top: 6px solid transparent;
+  border-bottom: 6px solid transparent;
+  border-left: 9px solid var(--muted);
+}
+
+.path-change {
+  font-size: 28px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.path-change.is-up {
+  color: var(--up);
+}
+
+.path-change.is-down {
+  color: var(--down);
+}
+
+.path-bars {
+  display: grid;
+  gap: 8px;
+}
+
+.path-bar-row {
+  line-height: 1.15;
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr) 118px;
+  align-items: center;
+  gap: 8px;
+}
+
+.path-bar-label {
+  font-size: 18px;
+  color: var(--muted);
+}
+
+.path-bar-track {
+  display: block;
+  height: 24px;
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+
+.path-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  opacity: 0.6;
+}
+
+.path-bar-fill.is-amber {
+  background: var(--act);
+  opacity: 1;
+}
+
+.path-bar-fill.is-up {
+  background: var(--up);
+  opacity: 1;
+}
+
+.path-bar-fill.is-down {
+  background: var(--down);
+  opacity: 1;
+}
+
+.path-bar-value {
+  font-size: 28px;
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.path-headlines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.path-headlines li {
+  border-left: 2px solid var(--line);
+  padding-left: 10px;
+  min-width: 0;
+}
+
+.path-headline-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 18px;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.path-headline-meta {
+  display: block;
+  font-size: 18px;
+  color: var(--muted);
+}
+
+.path-price {
+  position: relative;
+  width: 100%;
+  margin-bottom: 30px;
+  margin-top: 6px;
+}
+
+.path-price-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  overflow: visible;
+}
+
+.path-trace {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.path-level-line {
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+
+.path-price-label {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+  width: 180px;
+  white-space: nowrap;
+}
+
+.path-price-name {
+  font-size: 18px;
+  color: var(--muted);
+}
+
+.path-price-value {
+  font-size: 28px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.path-price-date {
+  position: absolute;
+  bottom: -28px;
+  font-size: 18px;
+  color: var(--muted);
+}
+
+.path-price-date.is-start {
+  left: 0;
+}
+
+.path-price-date.is-end {
+  right: 190px;
+}
+
+.path-target {
+  align-self: center;
+  justify-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 2px solid var(--act);
+  padding: 16px 6px;
+  text-align: center;
+}
+
+.path-target-ticker {
+  font-size: 36px;
+  font-weight: 700;
+  color: var(--act-text);
+}
+
+.path-target-name {
+  font-size: 20px;
+  color: var(--ink);
+}
+
+/* ---------- Stage 3: Find the evidence ---------- */
+
+.path-evidence {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 36px;
+}
+
+.path-strip {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 10px;
+}
+
+.path-block {
+  display: block;
+  aspect-ratio: 2.1;
+  background: var(--raise);
+}
+
+.path-block.is-lit {
+  background: var(--act);
+}
+
+.path-block.is-open {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.path-passage {
+  border-left: 1px solid var(--line);
+  padding-left: 28px;
+  min-width: 0;
+}
+
+.path-origin {
+  margin: 0 0 10px;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.path-quote {
+  margin: 0 0 10px;
+  font-size: 22px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+/* ---------- Stage 4: Judge four areas ---------- */
+
+.path-judge {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.path-lane {
+  border-top: 1px solid var(--line);
+  padding-top: 3px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.path-lane-main {
+  display: grid;
+  grid-template-columns: 144px minmax(0, 190px) 200px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.path-lane-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.path-lane-name {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.path-lane-chain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.path-lane-reason {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.3;
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.path-lane-evidence {
+  min-width: 0;
+}
+
+.path-lane-arrow {
+  text-align: center;
+  font-size: 24px;
+  color: var(--muted);
+}
+
+.path-claude {
+  border: 1px solid var(--ink);
+  text-align: center;
+  padding: 4px 10px;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.path-mini-value {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.path-mini-price {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.path-mark {
+  font-size: 28px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.path-mark.is-up {
+  color: var(--up);
+}
+
+.path-mark.is-down {
+  color: var(--down);
+}
+
+.path-mark.is-mixed {
+  color: var(--muted);
+}
+
+/* ---------- Stage 5: Apply the rating rules ---------- */
+
+.path-rules {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.path-gates {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr) 84px minmax(0, 1fr) 84px minmax(0, 1fr)
+    84px minmax(0, 1fr);
+  grid-template-rows: auto 30px auto;
+  grid-template-areas:
+    "g1 a1 g2 a2 g3 a3 buy"
+    "d1 .  d2 .  d3 .  ."
+    "avoid . hold hold hold . .";
+  align-items: stretch;
+}
+
+.path-gate {
+  position: relative;
+  border: 1px solid var(--line);
+  padding: 10px 14px;
+  min-width: 0;
+}
+
+.path-gate.is-skipped {
+  opacity: 0.4;
+}
+
+.path-gate-question {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.path-gate-answer {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 18px;
+  color: var(--muted);
+}
+
+.path-gate-answer strong {
+  font-size: 28px;
+  color: var(--ink);
+}
+
+.path-gate-answer.is-waiting {
+  font-size: 28px;
+  color: var(--muted);
+}
+
+.path-arrow {
+  align-self: center;
+  justify-self: center;
+  font-size: 20px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.path-arrow.is-down {
+  justify-self: start;
+  padding-left: 16px;
+}
+
+.path-exit {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--line);
+  padding: 10px 16px;
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.path-exit.is-taken {
+  border-color: var(--ink);
+  background: var(--raise);
+}
+
+.path-exit.is-passed {
+  opacity: 0.4;
+}
+
+.path-exit-mark {
+  font-size: 28px;
+}
+
+.path-exit.is-buy .path-exit-mark {
+  color: var(--up);
+}
+
+.path-exit.is-avoid .path-exit-mark {
+  color: var(--down);
+}
+
+.path-token.is-gate {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  transform: none;
+  left: auto;
+  transition: none;
+  animation: path-rise 0.4s ease both;
+}
+
+.path-rule-reason {
+  margin: 0;
+  font-size: 20px;
+  color: var(--ink);
+}
+
+/* ---------- Stage 6: Filter and size ---------- */
+
+.path-size {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.path-budget-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.path-budget-top .path-caption {
+  margin: 0;
+}
+
+.path-budget-note {
+  font-size: 24px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.path-budget-note.is-followed {
+  color: var(--act-text);
+}
+
+.path-budget-note.is-stopped {
+  color: var(--ink);
+}
+
+.path-budget {
+  display: flex;
+  height: 64px;
+  border: 1px solid var(--line);
+}
+
+.path-segment {
+  display: block;
+  height: 100%;
+  border-right: 1px solid var(--panel);
+  min-width: 0;
+}
+
+.path-segment.is-followed {
+  background: var(--act);
+}
+
+.path-segment.is-cash {
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 6px,
+    var(--line) 6px 8px
+  );
+}
+
+.path-budget-foot {
+  display: flex;
+  justify-content: space-between;
+  font-size: 20px;
+  color: var(--muted);
+}
+
+.path-budget-foot strong {
+  font-size: 28px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.path-compare {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 40px;
+  margin-top: 6px;
+}
+
+.path-compare-block {
+  min-width: 0;
+}
+
+.path-compare-block .path-bar-row {
+  grid-template-columns: 128px minmax(0, 1fr) 104px;
+}
+
+.path-dotline {
+  position: relative;
+  height: 44px;
+  margin: 6px 0 4px;
+}
+
+.path-dotline-axis {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: var(--line);
+}
+
+.path-dotdot {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.path-dotdot.is-followed {
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  background: var(--act);
+}
+
+.path-dotline-scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 18px;
+  color: var(--muted);
+}
+
+/* ---------- Stage 7: Check the work ---------- */
+
+.path-check {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.path-check-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0;
+}
+
+.path-check-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px;
+  align-items: baseline;
+  column-gap: 16px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+}
+
+.path-check-name {
+  font-size: 24px;
+  color: var(--ink);
+}
+
+.path-check-result {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--up);
+  text-align: right;
+}
+
+.path-check-row.is-concern .path-check-name {
+  color: var(--act-text);
+  font-weight: 700;
+}
+
+.path-check-row.is-concern .path-check-result {
+  color: var(--act-text);
+}
+
+.path-check-meaning {
+  grid-column: 1 / -1;
+  font-size: 20px;
+  color: var(--ink);
+  margin-top: 4px;
+}
+
+/* ---------- Stage 8: You decide ---------- */
+
+.path-decide {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 48px;
+  align-content: start;
+}
+
+.path-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.path-choice-buttons {
+  display: flex;
+  gap: 14px;
+}
+
+.path-choice-button {
+  display: inline-block;
+  font-size: 28px;
+  font-weight: 700;
+  padding: 12px 22px;
+  border: 2px solid var(--line);
+  color: var(--muted);
+}
+
+.path-choice-button.is-chosen {
+  border-color: var(--ink);
+  background: var(--raise);
+  color: var(--ink);
+}
+
+.path-purchase {
+  border-left: 1px solid var(--line);
+  padding-left: 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The quiet stop note beside the parked token (Exxon Mobil at step 6). */
+.path-stop-note {
+  position: absolute;
+  top: 4px;
+  font-size: 18px;
+  color: var(--muted);
+  white-space: nowrap;
+  z-index: 2;
+}
+
+/* The followed company's share of the money, on the decision stage. */
+.path-weight {
+  margin-top: 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.path-weight-track {
+  height: 40px;
+  border: 1px solid var(--line);
+}
+
+.path-weight-fill {
+  display: block;
+  height: 100%;
+  background: var(--act);
+  transform-origin: left center;
+}
+
+/* ---------- Corrections round: parallel streams, on-chart levels, Python station, badges ---------- */
+
+/* Collect: three parallel streams, one row each, joined by a spine into one LIN box. */
+.path-collect {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px 170px;
+  grid-template-rows: minmax(0, 1.3fr) minmax(0, 0.85fr) minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.path-srow {
+  grid-column: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 4px 8px 4px 0;
+}
+
+.path-srow-b .path-headlines {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.path-srow-a {
+  grid-row: 1;
+}
+
+.path-srow-b {
+  grid-row: 2;
+}
+
+.path-srow-c {
+  grid-row: 3;
+  border-bottom: none;
+}
+
+.path-srow-label {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.path-srow-body {
+  display: flex;
+  gap: 28px;
+  min-width: 0;
+  align-items: center;
+}
+
+.path-srow-a .path-srow-body {
+  gap: 36px;
+}
+
+.path-group {
+  min-width: 0;
+  flex: 1;
+}
+
+.path-last {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.path-last strong {
+  font-size: 28px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.path-srow-c .path-srow-body {
+  display: block;
+}
+
+.path-tick {
+  position: relative;
+  align-self: center;
+  height: 2px;
+  background: transparent;
+}
+
+.path-tick::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  height: 2px;
+  background: var(--muted);
+  left: 0;
+  right: 50%;
+}
+
+.path-tick.is-top {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.path-tick.is-mid {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.path-tick.is-mid::after {
+  right: 0;
+}
+
+.path-tick.is-mid::before {
+  content: "";
+  position: absolute;
+  right: -2px;
+  top: -5px;
+  border-top: 6px solid transparent;
+  border-bottom: 6px solid transparent;
+  border-left: 9px solid var(--muted);
+  z-index: 1;
+}
+
+.path-tick.is-bottom {
+  grid-column: 2;
+  grid-row: 3;
+}
+
+.path-spine {
+  grid-column: 2;
+  grid-row: 1 / 4;
+  position: relative;
+}
+
+.path-spine::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 16.6%;
+  bottom: 16.6%;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--muted);
+}
+
+.path-collect .path-target {
+  grid-column: 3;
+  grid-row: 1 / 4;
+  align-self: center;
+}
+
+/* Price chart filling its row, with its averages labelled on the chart. */
+.path-price.is-inline {
+  width: 100%;
+  margin: 0 0 24px;
+}
+
+.path-price-label.is-inline {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+  width: auto;
+  padding: 0 6px;
+  background: var(--panel);
+  white-space: nowrap;
+}
+
+.path-price-label.is-inline .path-price-value {
+  font-size: 28px;
+}
+
+/* The evidence and judge stages. */
+
+.path-lane-chain {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.path-chain-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.path-python,
+.path-python-none {
+  font-size: 18px;
+  white-space: nowrap;
+}
+
+.path-python {
+  border: 1px solid var(--ink);
+  padding: 0 6px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.path-python-none {
+  color: var(--muted);
+}
+
+/* Filing sizes and the slice label under the bar. */
+.path-budget {
+  position: relative;
+}
+
+.path-slice-label {
+  position: absolute;
+  top: 100%;
+  margin-top: 6px;
+  transform: translateX(-50%);
+  font-size: 20px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.path-check-by {
+  margin-left: 10px;
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.path-check-by .how-who {
+  font-size: 18px;
+}
+
+/* The decision: the weight bar spans its column. */
+.path-choice {
+  align-items: stretch;
+}
+
+.path-weight {
+  align-self: stretch;
+}
+
+/* The loop needs no room when it is not drawn. */
+.path-line:not(.has-loop) {
+  padding-bottom: 10px;
+}
+
+/* Focus rings only where the keyboard is used; the company buttons are released after a click. */
+.path-top .how-picker-button:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+
+/* Judge evidence at this width: the bars keep their labels and numbers; the 0px tracks are hidden. */
+.path-lane-evidence .path-bar-row {
+  grid-template-columns: auto auto;
+  gap: 10px;
+}
+
+.path-lane-evidence .path-bar-track {
+  display: none;
+}
+
+/* Space between the collect rows: 8px below the SEC bars before the headlines. */
+.path-srow-b {
+  padding-top: 8px;
+  align-items: start;
+}
+
+/* The Python re-checks box keeps room before the reason. */
+.path-chain-stack {
+  width: max-content;
+  margin-right: 12px;
+}
+
+/* The collect price row: plot and dates in one column, the averages in a fixed column beside it. */
+.path-price.is-inline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 270px;
+  column-gap: 16px;
+  align-items: center;
+  width: 100%;
+  margin: 0;
+}
+
+.path-price-plot {
+  position: relative;
+  min-width: 0;
+}
+
+.path-price-averages {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.path-price-average {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.path-price-average .path-price-name {
+  font-size: 18px;
+  color: var(--muted);
+}
+
+.path-price-average .path-price-value {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.path-price-plot .path-price-date {
+  bottom: auto;
+}
+
+.path-price-plot .path-price-date.is-end {
+  right: 0;
+}

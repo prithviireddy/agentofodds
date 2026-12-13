@@ -12,7 +12,7 @@ from backend.app.domain.paper import opening_plan
 from backend.app.domain.policy import InvestmentPolicy
 from backend.app.llm.fixture import FixtureLLM
 from backend.app.v2 import fixture_data, settings, snapshot_data, universe
-from backend.app.v2.store import BookConflict, MemoryStore
+from backend.app.v2.store import BookConflict, MemoryStore, default_portfolio_id
 
 
 class FixtureDataTests(unittest.TestCase):
@@ -145,7 +145,7 @@ class SettingsTests(unittest.TestCase):
 class MemoryStoreTests(unittest.TestCase):
     def setUp(self):
         self.store = MemoryStore()
-        self.store.create_run("run-a", "moderate", "user-a")
+        self.store.create_run("run-a", "moderate", "user-a", default_portfolio_id("user-a"))
         self.plan = {"balances": {"cash": "1000"}, "fractions": "100000/3"}
 
     def test_same_proposal_is_idempotent(self):
@@ -160,7 +160,7 @@ class MemoryStoreTests(unittest.TestCase):
             self.store.open_book("run-a", "prop-2", self.plan)
 
     def test_proposal_reused_by_another_run_conflicts(self):
-        self.store.create_run("run-b", "moderate", "user-a")
+        self.store.create_run("run-b", "moderate", "user-a", default_portfolio_id("user-a"))
         self.store.open_book("run-a", "prop-1", self.plan)
         with self.assertRaises(BookConflict):
             self.store.open_book("run-b", "prop-1", self.plan)

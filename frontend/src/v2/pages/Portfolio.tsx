@@ -331,7 +331,8 @@ export default function Portfolio({
   navigate,
   runs,
   onSignedOut,
-}: Pick<PageCommonProps, "navigate" | "runs" | "onSignedOut">) {
+  portfolioId,
+}: Pick<PageCommonProps, "navigate" | "runs" | "onSignedOut" | "portfolioId">) {
   const [attempt, setAttempt] = useState(0);
   const [book, setBook] = useState<BookState>({
     status: "loading",
@@ -349,8 +350,9 @@ export default function Portfolio({
   }, [onSignedOut]);
 
   useEffect(() => {
+    if (!portfolioId) return undefined;
     let active = true;
-    getPortfolio().then(
+    getPortfolio(portfolioId).then(
       (portfolio) => {
         if (active) setBook({ status: "ready", portfolio });
       },
@@ -370,7 +372,7 @@ export default function Portfolio({
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [attempt, portfolioId]);
 
   const portfolio = book.portfolio;
   const runId = portfolio?.run_id ?? null;

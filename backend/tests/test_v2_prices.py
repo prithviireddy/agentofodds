@@ -6,6 +6,7 @@ import random
 import unittest
 import uuid
 from datetime import date, datetime, time, timedelta, timezone
+from fractions import Fraction
 from pathlib import Path
 
 import pandas as pd
@@ -36,7 +37,7 @@ def setUpModule():
     if not URL:
         raise unittest.SkipTest("AOO_TEST_DATABASE_URL is not set")
     with psycopg.connect(URL, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS paper_books, price_bars, llm_calls, runs, users, passages, query_vectors, "
+        conn.execute("DROP TABLE IF EXISTS paper_books, price_bars, llm_calls, runs, portfolios, users, passages, query_vectors, "
                      "source_snapshots, alembic_version")
     db.upgrade(URL)
 
@@ -191,6 +192,12 @@ class FakeStore:
     def upsert(self, symbol, interval, bars):
         self.rows.append((symbol, interval, len(bars)))
         return len(bars)
+
+    def recent_bars_many(self, symbols, interval, limit):
+        return {}  # nothing stored yet, so every daily row is written
+
+    def mark_changed(self):
+        self.rows.append("changed")
 
 
 def poller_fetch(fail=False):
@@ -755,7 +762,7 @@ class MigrationTests(unittest.TestCase):
                          (interval, datetime(2026, 1, 2, 14, tzinfo=UTC)))
 
     def test_hourly_interval_is_allowed_and_others_are_not(self):
-        self.assertEqual(db.current_revision(URL), "0006")
+        self.assertEqual(db.current_revision(URL), "0007")
         self.insert_interval("1h")
         with self.assertRaises(psycopg.errors.CheckViolation):
             self.insert_interval("2h")
@@ -773,8 +780,211 @@ class MigrationTests(unittest.TestCase):
                 self.insert_interval("1h")
         finally:
             command.upgrade(config, "head")
-        self.assertEqual(db.current_revision(URL), "0006")
+        self.assertEqual(db.current_revision(URL), "0007")
         self.insert_interval("1h")
+
+
+class CountingStore:
+    """Bars in memory with the same read methods as PriceStore, and a count of every read. `generation` moves when a
+    test writes, as the real store does."""
+
+    def __init__(self, minute, daily):
+        self.minute, self.daily = minute, daily
+        self.generation = 0
+        self.reads = []
+
+    def recent_bars_many(self, symbols, interval, limit):
+        self.reads.append(("recent", interval))
+        source = self.minute if interval == "1m" else self.daily
+        return {symbol: source[symbol][-limit:] for symbol in symbols if source.get(symbol)}
+
+    def daily_closes_on(self, symbols, day):
+        self.reads.append(("closes", day))
+        return {symbol: row["close"] for symbol in symbols for row in self.daily.get(symbol, [])
+                if row["ts"].date() == day}
+
+    def bars(self, symbol, interval, since=None):
+        source = self.minute if interval == "1m" else self.daily
+        return list(source.get(symbol, []))
+
+    def write(self):
+        self.generation += 1
+
+
+def _session_store(symbols, closes):
+    """Two sessions of minute bars for each symbol and one daily bar per session day (closes: {symbol: [close, close]})."""
+    minute, daily = {}, {}
+    for symbol in symbols:
+        rows = []
+        for day, base in ((15, closes[symbol][0]), (16, closes[symbol][1])):
+            for index in range(0, 390, 5):
+                ts = ny(2026, 6, day, 9, 30) + timedelta(minutes=index)
+                rows.append(bar(ts, base + index * 0.01, base + index * 0.01 + 0.2, base + index * 0.01 - 0.2,
+                                base + index * 0.01 + 0.05))
+        minute[symbol] = rows
+        daily[symbol] = [bar(datetime(2026, 6, 15, tzinfo=timezone.utc), 1, 1, 1, closes[symbol][0]),
+                         bar(datetime(2026, 6, 16, tzinfo=timezone.utc), 1, 1, 1, closes[symbol][1])]
+    return CountingStore(minute, daily)
+
+
+class PriceCacheTests(unittest.TestCase):
+    SYMBOLS = ["AAA", "BBB"]
+    INSTANTS = [ny(2026, 6, 16, 10, 0), ny(2026, 6, 16, 16, 30), ny(2026, 6, 17, 9, 0), ny(2026, 6, 20, 12, 0)]
+
+    def setUp(self):
+        self.store = _session_store(self.SYMBOLS, {"AAA": (100.0, 101.5), "BBB": (50.0, 49.25)})
+        self.clock = [0.0]
+        self.now = [self.INSTANTS[0]]
+
+    def service(self, cache_seconds=15.0):
+        return prices.PriceService(self.store, self.SYMBOLS, now=lambda: self.now[0], cache_seconds=cache_seconds,
+                                   cache_clock=lambda: self.clock[0])
+
+    def test_cached_and_uncached_answers_are_identical_at_every_instant(self):
+        cached, plain = self.service(), self.service(cache_seconds=0)
+        for instant in self.INSTANTS:
+            self.now[0] = instant
+            self.assertEqual(cached.watchlist(), plain.watchlist(), instant)
+            for symbol in self.SYMBOLS:
+                self.assertEqual(cached.quote(symbol), plain.quote(symbol), (symbol, instant))
+                self.assertEqual(cached.daily_close(symbol, date(2026, 6, 15)),
+                                 plain.daily_close(symbol, date(2026, 6, 15)))
+
+    def test_watchlist_headline_and_change_equal_chart_1d(self):
+        service = self.service()
+        self.now[0] = ny(2026, 6, 17, 9, 0)  # closed: the headline is the stored daily close
+        for entry in service.watchlist()["companies"]:
+            chart = service.chart(entry["symbol"], "1d")
+            self.assertEqual((entry["last_price"], entry["change"], entry["change_pct"]),
+                             (chart["last_price"], chart["change"], chart["change_pct"]), entry["symbol"])
+
+    def test_a_cache_period_costs_two_bulk_reads_and_expires(self):
+        service = self.service()
+        service.watchlist()
+        self.assertEqual(self.store.reads, [("recent", "1m"), ("recent", "1d")])
+        service.watchlist()
+        service.quote("AAA")
+        self.assertEqual(len(self.store.reads), 2)  # the same instant and session reuse the quote set
+        self.clock[0] = 16.0
+        service.watchlist()
+        self.assertEqual(len(self.store.reads), 4)  # reloaded after 15 seconds
+
+    def test_a_write_drops_the_cache_at_once(self):
+        service = self.service()
+        service.watchlist()
+        self.store.write()  # what PriceStore.upsert does after storing bars
+        service.watchlist()
+        self.assertEqual(len(self.store.reads), 4)
+
+    def test_explicit_invalidate_drops_the_cache(self):
+        service = self.service()
+        service.watchlist()
+        service.invalidate()
+        service.watchlist()
+        self.assertEqual(len(self.store.reads), 4)
+
+    def test_portfolio_values_are_identical_with_and_without_the_cache(self):
+        from backend.app.v2.service import build_portfolio
+        book = {"run_id": "run-x", "profile": "moderate", "opened_at": "x",
+                "plan": {"execution_at": "2026-06-15T15:00:00+00:00",
+                         "balances": {"cash": "123.45", "holdings": {
+                             "AAA": {"quantity": "10", "cost": "1000.00"},
+                             "BBB": {"quantity": "7", "cost": "350.00"}}}}}
+        values = {"cards": {}, "allocation": {"volatility": 0.12}}
+        for instant in self.INSTANTS:
+            self.now[0] = instant
+            cached = build_portfolio(book, values, self.service())
+            plain = build_portfolio(book, values, self.service(cache_seconds=0))
+            self.assertEqual(cached, plain, instant)
+
+    def test_closes_of_a_day_are_read_once_for_the_whole_book(self):
+        service = self.service()
+        for _ in range(3):
+            service.daily_close("AAA", date(2026, 6, 15))
+            service.daily_close("BBB", date(2026, 6, 15))
+        self.assertEqual([read for read in self.store.reads if read[0] == "closes"], [("closes", date(2026, 6, 15))])
+        self.assertEqual(service.daily_close("BBB", date(2026, 6, 15)), Fraction("50.0"))
+        self.assertIsNone(service.daily_close("AAA", date(2026, 6, 20)))
+
+
+def _stored(start, count, close, step=timedelta(days=1)):
+    return [bar(datetime(2026, 1, 1, tzinfo=timezone.utc) + step * index, close, close, close, close)
+            for index in range(start, start + count)]
+
+
+class DailyRefreshRuleTests(unittest.TestCase):
+    def test_unchanged_history_writes_only_the_newest_thirty_days(self):
+        download = _stored(0, 60, 10.0)
+        stored = [row for row in download if row["ts"] < download[-1]["ts"]][-5:]  # what the database holds
+        written = prices.daily_rows_to_write(stored, download)
+        cutoff = download[-1]["ts"] - timedelta(days=30)
+        self.assertEqual(written, [row for row in download if row["ts"] >= cutoff])
+        self.assertEqual(len(written), 31)
+
+    def test_changed_history_such_as_a_split_writes_every_row(self):
+        download = _stored(0, 60, 10.0)
+        stored = [dict(row, close=row["close"] * 2) for row in download[-8:-1]]  # old, pre-split closes
+        self.assertEqual(prices.daily_rows_to_write(stored, download), download)
+
+    def test_nothing_stored_or_no_overlap_writes_every_row(self):
+        download = _stored(0, 60, 10.0)
+        self.assertEqual(prices.daily_rows_to_write([], download), download)
+        old = _stored(-400, 5, 10.0)  # stored history that the download does not overlap
+        self.assertEqual(prices.daily_rows_to_write(old, download), download)
+
+    def test_empty_download_writes_nothing(self):
+        self.assertEqual(prices.daily_rows_to_write(_stored(0, 5, 10.0), []), [])
+
+
+class RefreshRunTests(unittest.TestCase):
+    """refresh_all against an in-memory store: intraday first, unchanged daily history skipped, a pause between companies."""
+
+    class Store:
+        def __init__(self, stored_daily):
+            self.stored_daily = stored_daily
+            self.writes = []
+            self.generation = 0
+
+        def recent_bars_many(self, symbols, interval, limit):
+            return {symbol: rows[-limit:] for symbol, rows in self.stored_daily.items() if symbol in symbols}
+
+        def upsert(self, symbol, interval, rows):
+            self.writes.append((interval, symbol, len(rows)))
+            return len(rows)
+
+        def mark_changed(self):
+            self.generation += 1
+            self.writes.append(("changed", None, self.generation))
+
+    def fetch_for(self, daily_rows):
+        def fetch(symbols, period, interval):
+            if interval == "1d":
+                return {symbol: daily_rows[symbol] for symbol in symbols}
+            return {symbol: _stored(0, 3, 5.0, timedelta(minutes=1)) for symbol in symbols}
+        return fetch
+
+    def test_intraday_first_unchanged_daily_skipped_and_pauses_between_companies(self):
+        download = {"AAA": _stored(0, 60, 10.0), "BBB": _stored(0, 60, 20.0)}
+        store = self.Store({"AAA": download["AAA"][-5:], "BBB": download["BBB"][-5:]})
+        pauses = []
+        counts = prices.refresh_all(store, ["AAA", "BBB"], self.fetch_for(download), sleep=pauses.append)
+        self.assertEqual([w[0] for w in store.writes if w[0] != "changed"][:4], ["1m", "1m", "5m", "5m"])
+        self.assertEqual([w for w in store.writes if w[0] == "1d"], [("1d", "AAA", 31), ("1d", "BBB", 31)])
+        self.assertEqual(store.generation, len(prices.REFRESH_INTERVALS))  # one change mark per interval
+        self.assertEqual(counts["1d"], 62)
+        self.assertEqual(pauses, [prices.REFRESH_PAUSE_SECONDS] * (len(prices.REFRESH_INTERVALS) * 1))
+
+    def test_changed_daily_history_is_rewritten_whole(self):
+        download = {"AAA": _stored(0, 60, 10.0)}
+        store = self.Store({"AAA": [dict(row, close=row["close"] * 2) for row in download["AAA"][-5:]]})
+        prices.refresh_all(store, ["AAA"], self.fetch_for(download), sleep=lambda seconds: None)
+        self.assertEqual([w for w in store.writes if w[0] == "1d"], [("1d", "AAA", 60)])
+
+    def test_empty_daily_download_is_a_zero_count_not_an_error(self):
+        store = self.Store({})
+        counts = prices.refresh_all(store, ["AAA"], self.fetch_for({"AAA": []}), sleep=lambda seconds: None)
+        self.assertEqual(counts["1d"], 0)
+        self.assertEqual([w for w in store.writes if w[0] == "1d"], [("1d", "AAA", 0)])
 
 
 class ConfigTests(unittest.TestCase):

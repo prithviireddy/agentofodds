@@ -5,6 +5,7 @@ import type {
   Company,
   HealthResponse,
   MeResponse,
+  PortfolioSummary,
   RunListItem,
   UniverseResponse,
   WatchlistResponse,
@@ -18,6 +19,8 @@ export type RouteName =
   | "portfolio"
   | "usage"
   | "how"
+  | "portfolios"
+  | "newPortfolio"
   | "home"
   | "notfound";
 
@@ -36,7 +39,16 @@ export interface PageCommonProps {
   universe: UniverseResponse | null;
   companies: Company[] | null;
   watch: WatchlistResponse | null;
+  /** Runs of the current portfolio only, newest first; null until the list is loaded. */
   runs: RunListItem[] | null;
+  /** The current portfolio (the one the tab chose, or the one a run link names). */
+  portfolio: PortfolioSummary | null;
+  portfolioId: string | null;
+  /** All the user's portfolios, oldest first; null until loaded. */
+  portfolios: PortfolioSummary[] | null;
+  refreshPortfolios: () => Promise<void>;
+  /** Called after a new portfolio is created: App selects it. */
+  onPortfolioCreated: (portfolio: PortfolioSummary) => void;
   route: Route;
   navigate: (path: string) => void;
   theme: Theme;

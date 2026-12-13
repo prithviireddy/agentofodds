@@ -15,7 +15,7 @@ const AGENTS = [
   },
   {
     name: "Critic & Reporter",
-    text: "Checks the research and the portfolio against six tests, can send work back once, and writes the final report.",
+    text: "Runs five checks on the research and the portfolio, with a limits check in Python; it can send work back once, and Python assembles the final report.",
   },
 ];
 

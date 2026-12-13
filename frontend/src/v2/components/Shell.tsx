@@ -2,10 +2,12 @@ import { useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { Button, Icon, ThemeButton, type IconName, type Theme } from "../ui";
 import { marketText, nameOr } from "../format";
 import type { RouteName, Route } from "../appTypes";
+import PortfolioSwitcher from "./PortfolioSwitcher";
 import type {
   Company,
   HealthResponse,
   MeResponse,
+  PortfolioSummary,
   UsageResponse,
   WatchlistResponse,
 } from "../types";
@@ -29,6 +31,9 @@ export interface SidebarProps {
   runningNow: boolean;
   spend: UsageResponse["budget"] | null;
   me: MeResponse | null;
+  portfolios: PortfolioSummary[] | null;
+  current: PortfolioSummary | null;
+  onPickPortfolio: (portfolioId: string) => void;
   onSignOut: () => void;
 }
 
@@ -183,13 +188,16 @@ export function TopBar({
   );
 }
 
-/** Sidebar: navigation, the running mark on Agents, monthly AI spend, and the signed-in user with Sign out. */
+/** Sidebar: the portfolio switcher, navigation, the running mark on Agents, monthly AI spend, and the signed-in user with Sign out. */
 export function Sidebar({
   route,
   companyHref,
   runningNow,
   spend,
   me,
+  portfolios,
+  current,
+  onPickPortfolio,
   onSignOut,
 }: SidebarProps) {
   const items: {
@@ -226,6 +234,11 @@ export function Sidebar({
       <a className="brand" href="/">
         Agent of Odds
       </a>
+      <PortfolioSwitcher
+        portfolios={portfolios}
+        current={current}
+        onPick={onPickPortfolio}
+      />
       {items.map((item) => (
         <a
           key={item.name}

@@ -10,7 +10,7 @@ from backend.app.llm.fixture import FixtureLLM
 from backend.app.v2 import db, fixture_data, settings
 from backend.app.v2.graph import build_graph
 from backend.app.v2.service import RunService, ServiceError
-from backend.app.v2.store import BookConflict, MemoryStore, PostgresStore
+from backend.app.v2.store import BookConflict, MemoryStore, PostgresStore, default_portfolio_id
 
 URL = None
 
@@ -22,7 +22,7 @@ def setUpModule():
     if not URL:
         raise unittest.SkipTest("AOO_TEST_DATABASE_URL is not set")
     with psycopg.connect(URL, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS paper_books, price_bars, llm_calls, runs, users, passages, query_vectors, source_snapshots, alembic_version")
+        conn.execute("DROP TABLE IF EXISTS paper_books, price_bars, llm_calls, runs, portfolios, users, passages, query_vectors, source_snapshots, alembic_version")
     db.upgrade(URL)
     db.upgrade(URL)
 
@@ -33,16 +33,18 @@ class PostgresStoreTests(unittest.TestCase):
         self.user_id = self.store.upsert_user("sub-a", "a@example.com", "A")
         self.run_id = "run-" + uuid.uuid4().hex
         self.other_run_id = "run-" + uuid.uuid4().hex
-        self.store.create_run(self.run_id, "moderate", self.user_id)
-        self.store.create_run(self.other_run_id, "moderate", self.user_id)
+        self.store.ensure_default_portfolio(self.user_id)
+        portfolio_id = default_portfolio_id(self.user_id)
+        self.store.create_run(self.run_id, "moderate", self.user_id, portfolio_id)
+        self.store.create_run(self.other_run_id, "moderate", self.user_id, portfolio_id)
         self.proposal = "prop-" + uuid.uuid4().hex
 
     def count_books(self, run_id):
         with psycopg.connect(URL) as conn:
             return conn.execute("SELECT count(*) FROM paper_books WHERE run_id = %s", (run_id,)).fetchone()[0]
 
-    def test_revision_is_0006_after_repeated_upgrade(self):
-        self.assertEqual(db.current_revision(URL), "0006")
+    def test_revision_is_0007_after_repeated_upgrade(self):
+        self.assertEqual(db.current_revision(URL), "0007")
 
     def test_upsert_user_keeps_user_id_and_updates_email(self):
         first = self.store.upsert_user("sub-c", "c@example.com", "C")
