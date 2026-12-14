@@ -1,6 +1,6 @@
 # FEAT-0011: "How it works" as the project presentation
 
-Status: done (2026-12-13)
+Status: done (2026-12-13); screens replaced by [FEAT-0013](FEAT-0013-presentation-redesign.md)
 
 Authorization/scope basis: owner approved the structure 2026-12-13. It replaces a slide deck for a 15 to 20 minute panel demonstration.
 

@@ -1,0 +1,791 @@
+/* Detail screens of the presentation (pages/how/details). Drawn on the 1600 by 900 stage; positions are fixed
+   except where a row index or data value sets them inline. All selectors sit under .dk-root. */
+
+.dk-root .dd-screen {
+  position: absolute;
+  inset: 0;
+  font-family: Figtree, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--dk-ink);
+}
+.dk-root .dd-screen button {
+  font:
+    700 26px Figtree,
+    system-ui,
+    sans-serif;
+  border: 0;
+  padding: 15px 18px;
+  border-radius: 0;
+  cursor: pointer;
+  background: var(--dk-raise);
+  color: var(--dk-ink);
+}
+.dk-root .dd-screen button:focus-visible {
+  outline: 4px solid var(--dk-ai);
+  outline-offset: 4px;
+}
+.dk-root .dd-screen button[aria-pressed="true"] {
+  background: var(--dk-ink);
+  color: var(--dk-on);
+}
+.dk-root .dd-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Titles and small pieces */
+.dk-root .dd-title {
+  position: absolute;
+  left: 80px;
+  top: 64px;
+  width: 1440px;
+  margin: 0;
+  font-size: 76px;
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.025em;
+}
+.dk-root .dd-title--narrow {
+  width: 820px;
+}
+.dk-root .dd-tag {
+  display: inline-block;
+  white-space: nowrap;
+  font-size: 24px;
+  font-weight: 700;
+  padding: 5px 14px;
+}
+.dk-root .dd-tag--ai {
+  background: var(--dk-ai);
+  color: var(--dk-on);
+}
+.dk-root .dd-tag--py {
+  background: var(--dk-py);
+  color: var(--dk-on);
+}
+.dk-root .dd-tag--you {
+  background: var(--dk-you);
+  color: var(--dk-on);
+}
+.dk-root .dd-pick {
+  position: absolute;
+  display: flex;
+  gap: 6px;
+}
+.dk-root .dd-pick--corner {
+  right: 80px;
+  top: 74px;
+}
+.dk-root .dd-pick--split {
+  left: 800px;
+  top: 186px;
+}
+.dk-root .dd-pick-label {
+  align-self: center;
+  margin-right: 18px;
+  font-size: 26px;
+  color: var(--dk-muted);
+}
+.dk-root .dd-say {
+  font-size: 32px;
+  line-height: 1.35;
+  color: var(--dk-muted);
+  margin: 0;
+}
+.dk-root .dd-say b {
+  display: block;
+  font-size: 38px;
+  line-height: 1.25;
+  margin-bottom: 12px;
+  color: var(--dk-ink);
+}
+.dk-root .dd-say--gap {
+  margin-top: 44px;
+}
+.dk-root .dd-say--note {
+  margin-top: 36px;
+  font-size: 30px;
+}
+.dk-root .dd-kv {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  border-top: 1px solid var(--dk-line);
+  padding: 20px 0;
+  font-size: 30px;
+}
+.dk-root .dd-kv b {
+  font-size: 34px;
+  font-weight: 700;
+}
+.dk-root .dd-kv--wide {
+  grid-template-columns: 1fr;
+}
+.dk-root .dd-kv--dim {
+  opacity: 0.4;
+}
+.dk-root .dd-screen button.dd-small-button {
+  font-size: 26px;
+  padding: 15px 18px;
+  border-radius: 8px;
+}
+.dk-root .dd-show-full {
+  position: absolute;
+  left: 1240px;
+  top: 74px;
+  width: 280px;
+}
+
+/* Try the rating rules */
+.dk-root .dd-rule-row {
+  position: absolute;
+  left: 80px;
+  width: 860px;
+  height: 92px;
+  display: grid;
+  grid-template-columns: 1fr 462px;
+  align-items: center;
+  border-top: 1px solid var(--dk-line);
+}
+.dk-root .dd-rule-name {
+  font-size: 34px;
+  font-weight: 700;
+}
+.dk-root .dd-seg {
+  display: grid;
+  grid-template-columns: repeat(3, 150px);
+  gap: 6px;
+}
+.dk-root .dd-seg--two {
+  grid-template-columns: 150px 150px;
+}
+.dk-root .dd-screen .dd-seg button {
+  font-size: 26px;
+  text-align: center;
+}
+.dk-root .dd-rules-load {
+  left: 80px;
+  top: 690px;
+}
+.dk-root .dd-rules-panel {
+  position: absolute;
+  left: 1010px;
+  top: -600px;
+  width: 2000px;
+  height: 2100px;
+  box-sizing: border-box;
+  padding: 664px 1490px 0 56px;
+}
+.dk-root .dd-rules-word {
+  font-size: 150px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+.dk-root .dd-rules-reason {
+  margin: 28px 0 0;
+  font-size: 42px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.dk-root .dd-rules-note {
+  margin: 250px 0 0;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* Follow one company */
+/* Zero-size anchors: children keep stage coordinates and the anchors never cover the buttons. */
+.dk-root .dd-rail-row,
+.dk-root .dd-path {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+.dk-root .dd-screen .dd-rail {
+  position: absolute;
+  top: 180px;
+  width: 280px;
+  height: 88px;
+  overflow: hidden;
+  padding: 0 20px;
+  font-size: 27px;
+  line-height: 1.1;
+  white-space: nowrap;
+  text-align: left;
+  --c: var(--dk-hold);
+}
+.dk-root .dd-screen .dd-rail::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 10px;
+  background: var(--c);
+}
+.dk-root .dd-screen .dd-rail--0 {
+  --c: linear-gradient(90deg, var(--dk-ai) 50%, var(--dk-py) 50%);
+}
+.dk-root .dd-screen .dd-rail--0[aria-pressed="true"] {
+  --c: var(--dk-ai);
+}
+.dk-root .dd-screen .dd-rail--1 {
+  --c: var(--dk-py);
+}
+.dk-root .dd-screen .dd-rail--2 {
+  --c: var(--dk-py);
+}
+.dk-root .dd-screen .dd-rail--3 {
+  --c: var(--dk-ai);
+}
+.dk-root .dd-screen .dd-rail--4 {
+  --c: var(--dk-you);
+}
+.dk-root .dd-screen .dd-rail[aria-pressed="true"] {
+  background: var(--c);
+  color: var(--dk-on);
+}
+.dk-root .dd-screen .dd-rail--off:not([aria-pressed="true"]) {
+  opacity: 0.45;
+}
+.dk-root .dd-research-row {
+  position: absolute;
+  left: 80px;
+  width: 1440px;
+  height: 118px;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 270px 1fr 220px 320px;
+  column-gap: 24px;
+  align-items: center;
+  border-top: 1px solid var(--dk-line);
+}
+.dk-root .dd-research-name {
+  font-size: 34px;
+  font-weight: 700;
+}
+.dk-root .dd-research-evidence {
+  font-size: 30px;
+  line-height: 1.3;
+  color: var(--dk-muted);
+}
+.dk-root .dd-research-evidence b {
+  color: var(--dk-ink);
+  font-weight: 700;
+}
+.dk-root .dd-research-judgement {
+  font-size: 32px;
+  font-weight: 700;
+}
+.dk-root .dd-research-tags {
+  display: flex;
+  gap: 6px;
+}
+.dk-root .dd-two-left {
+  position: absolute;
+  left: 80px;
+  top: 310px;
+  width: 800px;
+}
+.dk-root .dd-rating-box {
+  position: absolute;
+  left: 960px;
+  top: 310px;
+  width: 560px;
+  height: 400px;
+  box-sizing: border-box;
+  padding: 44px 48px;
+}
+.dk-root .dd-rating-word {
+  font-size: 150px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+.dk-root .dd-rating-reason {
+  margin: 24px 0 0;
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.dk-root .dd-bar {
+  position: absolute;
+  top: 310px;
+  height: 110px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  font-size: 26px;
+  font-weight: 700;
+  background: #2a2a2a;
+  color: var(--dk-muted);
+}
+.dk-root .dd-bar--cash {
+  background: repeating-linear-gradient(135deg, #2e2e2e 0 2px, #000 2px 14px);
+  color: var(--dk-ink);
+}
+.dk-root .dd-bar--picked {
+  z-index: 2;
+  box-shadow: 0 0 0 5px var(--dk-ink);
+}
+.dk-root .dd-bar-chip {
+  background: #000;
+  padding: 4px 10px;
+}
+.dk-root .dd-portfolio-left {
+  position: absolute;
+  left: 80px;
+  top: 476px;
+  width: 660px;
+}
+.dk-root .dd-portfolio-right {
+  position: absolute;
+  left: 820px;
+  top: 476px;
+  width: 700px;
+}
+.dk-root .dd-portfolio-left .dd-kv:last-child,
+.dk-root .dd-portfolio-right .dd-kv:last-child {
+  border-bottom: 1px solid var(--dk-line);
+}
+.dk-root .dd-portfolio-note {
+  position: absolute;
+  left: 80px;
+  top: 744px;
+  width: 1440px;
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.35;
+  color: var(--dk-muted);
+}
+.dk-root .dd-critic-row {
+  display: grid;
+  grid-template-columns: 120px 1fr auto;
+  align-items: center;
+  border-top: 1px solid var(--dk-line);
+  padding: 13px 0;
+  font-size: 30px;
+  font-weight: 600;
+}
+.dk-root .dd-critic-text {
+  padding-left: 12px;
+}
+.dk-root .dd-critic-row b {
+  font-size: 30px;
+  font-weight: 700;
+}
+.dk-root .dd-pass {
+  color: var(--dk-buy);
+}
+.dk-root .dd-concern {
+  color: var(--dk-you);
+}
+.dk-root .dd-critic-right {
+  position: absolute;
+  left: 960px;
+  top: 310px;
+  width: 560px;
+}
+.dk-root .dd-critic-right .dd-say--decision {
+  margin-top: 44px;
+}
+.dk-root .dd-decide {
+  position: absolute;
+  left: 80px;
+  top: 310px;
+  width: 1440px;
+  height: 440px;
+  box-sizing: border-box;
+  padding: 48px;
+}
+.dk-root .dd-decide--out {
+  background: var(--dk-raise);
+  color: var(--dk-ink);
+}
+.dk-root .dd-decide--you {
+  background: var(--dk-you);
+  color: var(--dk-on);
+}
+.dk-root .dd-decide-word {
+  font-size: 120px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+}
+.dk-root .dd-decide-lead {
+  margin: 0;
+  font-size: 38px;
+  font-weight: 700;
+}
+.dk-root .dd-decide-money {
+  margin-top: 18px;
+  font-size: 150px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+.dk-root .dd-decide-text {
+  margin: 22px 0 0;
+  font-size: 38px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.dk-root .dd-decide--out .dd-decide-text {
+  width: 1100px;
+  margin-top: 28px;
+  line-height: 1.3;
+}
+
+/* Sources behind a claim */
+.dk-root .dd-screen .dd-claim {
+  position: absolute;
+  left: 80px;
+  width: 620px;
+  height: 126px;
+  box-sizing: border-box;
+  padding: 14px 26px;
+  font-size: 28px;
+  line-height: 1.25;
+  text-align: left;
+}
+.dk-root .dd-source {
+  position: absolute;
+  left: 760px;
+  top: 200px;
+  width: 760px;
+  height: 588px;
+  box-sizing: border-box;
+  padding: 48px;
+  background: var(--dk-py);
+  color: var(--dk-on);
+}
+.dk-root .dd-source-line {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+}
+.dk-root .dd-source-quote {
+  margin: 44px 0 0;
+  font-size: 52px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+.dk-root .dd-source-quote.is-long {
+  margin-top: 30px;
+  font-size: 34px;
+  line-height: 1.28;
+}
+.dk-root .dd-source-sub {
+  display: block;
+  margin-top: 26px;
+  font-size: 28px;
+  line-height: 1.3;
+  color: var(--dk-on);
+}
+.dk-root .dd-bar-under {
+  position: absolute;
+  top: 428px;
+  text-align: center;
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--dk-ink);
+}
+.dk-root .dd-mark {
+  background: var(--dk-you);
+  color: inherit;
+  padding: 0 8px;
+}
+
+/* Instructions given to the AI */
+.dk-root .dd-rule-text {
+  position: absolute;
+  left: 80px;
+  width: 1440px;
+  height: 146px;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 1fr 440px;
+  column-gap: 60px;
+  align-items: center;
+  border-top: 1px solid var(--dk-line);
+}
+.dk-root .dd-quote {
+  margin: 0;
+  font-size: 36px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.dk-root .dd-quote-note {
+  margin: 0;
+  font-size: 30px;
+  line-height: 1.3;
+  color: var(--dk-muted);
+}
+.dk-root .dd-full {
+  position: absolute;
+  inset: 60px 80px 112px;
+  z-index: 20;
+  box-sizing: border-box;
+  padding: 44px 52px;
+  overflow: auto;
+  background: #141414;
+  font-size: 27px;
+  line-height: 1.5;
+}
+.dk-root .dd-full:focus {
+  outline: none;
+}
+.dk-root .dd-full-close {
+  float: right;
+  margin-left: 24px;
+}
+.dk-root .dd-full-text {
+  color: var(--dk-ink);
+}
+
+/* Comparison table */
+.dk-root .dd-table {
+  position: absolute;
+  left: 80px;
+  top: 176px;
+  width: 1440px;
+  border-collapse: collapse;
+  font-size: 27px;
+}
+.dk-root .dd-table th,
+.dk-root .dd-table td {
+  height: 104px;
+  padding: 0 22px;
+  text-align: left;
+  border-top: 1px solid var(--dk-line);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.dk-root .dd-table th {
+  font-weight: 700;
+}
+.dk-root .dd-table thead th {
+  height: 84px;
+  border: 0;
+  font-size: 30px;
+}
+.dk-root .dd-table-feature {
+  width: 430px;
+}
+.dk-root .dd-table-ours {
+  width: 360px;
+}
+.dk-root .dd-our {
+  background: var(--dk-py);
+  color: var(--dk-on);
+  border-color: #cfcfcf;
+}
+
+/* How money is split */
+.dk-root .dd-split-step {
+  position: absolute;
+  left: 80px;
+  width: 630px;
+  height: 150px;
+  box-sizing: border-box;
+  border-top: 1px solid var(--dk-line);
+  padding-top: 18px;
+}
+.dk-root .dd-split-step h2 {
+  margin: 0;
+  font-size: 35px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+.dk-root .dd-split-step p {
+  margin: 6px 0 0;
+  font-size: 26px;
+  line-height: 1.3;
+  color: var(--dk-muted);
+}
+.dk-root .dd-split-label {
+  position: absolute;
+  left: 800px;
+  width: 80px;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 24px;
+}
+.dk-root .dd-split-bar {
+  position: absolute;
+  left: 890px;
+  height: 24px;
+  transition: width 0.8s cubic-bezier(0.6, 0, 0.2, 1);
+}
+.dk-root .dd-split-bar--equal {
+  background: var(--dk-hold);
+}
+.dk-root .dd-split-bar--python {
+  background: var(--dk-py);
+}
+.dk-root .dd-split-value {
+  position: absolute;
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--dk-muted);
+  transition: left 0.8s cubic-bezier(0.6, 0, 0.2, 1);
+}
+.dk-root .dd-split-swing {
+  position: absolute;
+  left: 1270px;
+  top: 560px;
+  width: 250px;
+}
+.dk-root .dd-split-number {
+  font-size: 96px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+.dk-root .dd-split-swing p {
+  margin: 8px 0 0;
+  font-size: 26px;
+  line-height: 1.3;
+  color: var(--dk-muted);
+}
+
+/* Replay of the recorded run */
+.dk-root .dd-replay-label {
+  position: absolute;
+  left: 80px;
+  top: 150px;
+  margin: 0;
+  font-size: 26px;
+  color: var(--dk-muted);
+}
+.dk-root .dd-replay-controls {
+  position: absolute;
+  left: 80px;
+  top: 200px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.dk-root .dd-replay-controls button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.dk-root .dd-seg--speed {
+  display: flex;
+  gap: 6px;
+}
+.dk-root .dd-seg--speed button {
+  min-width: 90px;
+}
+.dk-root .dd-replay-clock {
+  position: absolute;
+  left: 1180px;
+  top: 170px;
+  width: 340px;
+}
+.dk-root .dd-replay-seconds {
+  font-size: 120px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+.dk-root .dd-replay-clock p {
+  margin: 12px 0 0;
+  font-size: 26px;
+  color: var(--dk-muted);
+}
+.dk-root .dd-tiles {
+  position: absolute;
+  left: 80px;
+  top: 340px;
+  width: 1440px;
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 12px;
+}
+.dk-root .dd-tile {
+  height: 120px;
+  box-sizing: border-box;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  transition:
+    background 0.5s,
+    color 0.4s;
+}
+.dk-root .dd-tile--waiting {
+  background: #2a2a2a;
+  color: var(--dk-muted);
+}
+.dk-root .dd-tile--working {
+  background: var(--dk-ai);
+  color: var(--dk-on);
+}
+.dk-root .dd-tile-symbol {
+  font-size: 30px;
+  font-weight: 800;
+}
+.dk-root .dd-tile-status,
+.dk-root .dd-tile-share {
+  font-size: 20px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.dk-root .dd-lanes {
+  position: absolute;
+  left: 80px;
+  top: 630px;
+  width: 1440px;
+}
+.dk-root .dd-lane {
+  display: grid;
+  grid-template-columns: 340px 160px 1fr;
+  align-items: center;
+  column-gap: 20px;
+  height: 46px;
+}
+.dk-root .dd-lane-name {
+  font-size: 28px;
+  font-weight: 700;
+}
+.dk-root .dd-lane-state {
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--dk-muted);
+}
+.dk-root .dd-lane-state--working {
+  color: var(--dk-ai);
+}
+.dk-root .dd-lane-state--done {
+  color: var(--dk-ink);
+}
+.dk-root .dd-lane-track {
+  display: block;
+  height: 14px;
+  background: var(--dk-raise);
+}
+.dk-root .dd-lane-fill {
+  display: block;
+  height: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dk-root .dd-split-bar,
+  .dk-root .dd-split-value,
+  .dk-root .dd-tile {
+    transition: none;
+  }
+}

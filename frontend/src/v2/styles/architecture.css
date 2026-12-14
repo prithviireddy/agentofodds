@@ -1,0 +1,76 @@
+/* Workflow diagram on the landing page. Colours come only from the tokens in app.css. */
+
+/* Diagram: the SVG keeps its 600 x 1030 geometry; only its colours are set here. */
+.arch-figure {
+  margin: 0;
+}
+
+.arch-scroll {
+  overflow-x: auto;
+}
+
+.arch-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.arch-figure.is-compact {
+  max-width: 320px;
+}
+
+.arch-caption {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.arch-box {
+  fill: var(--panel);
+  stroke: var(--line);
+  stroke-width: 1.25px;
+}
+
+.arch-box.is-planned {
+  stroke: var(--muted);
+  stroke-dasharray: 5 4;
+}
+
+.arch-group {
+  fill: var(--bg);
+  stroke: var(--line);
+  stroke-width: 1.25px;
+}
+
+.arch-tag {
+  fill: var(--bg);
+  stroke: var(--muted);
+  stroke-width: 1px;
+}
+
+.arch-text {
+  fill: var(--ink);
+}
+
+.arch-muted {
+  fill: var(--muted);
+}
+
+.arch-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.25px;
+}
+
+.arch-line.is-muted {
+  stroke: var(--muted);
+  stroke-dasharray: 4 3;
+}
+
+.arch-head {
+  fill: var(--ink);
+}
+
+.arch-head.is-muted {
+  fill: var(--muted);
+}

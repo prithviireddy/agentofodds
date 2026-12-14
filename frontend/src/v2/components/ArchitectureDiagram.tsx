@@ -1,6 +1,6 @@
-import "../styles/how.css";
+import "../styles/architecture.css";
 
-// Colours come from the classes in styles/how.css, which read the tokens in styles/app.css.
+// Colours come from the classes in styles/architecture.css, which read the tokens in styles/app.css.
 
 /** One step box, 300 wide, centred on x=280. Planned steps are dashed and muted. */
 interface StepProps {

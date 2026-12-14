@@ -31,6 +31,10 @@ A trading workstation, not a set of cards. The page is one continuous surface sp
 
 Sidebar 196px (navigation, monthly AI spend at the bottom) and a main column with a 64px top bar: company search, market status, theme switch (sun icon in dark, moon icon in light) and **New research run**. Regions use 16px by 20px padding.
 
+## Presentation
+
+`/how-it-works` has its own look (FEAT-0013): a 1600 by 900 stage scaled as one piece, always dark, 20 company tiles that move between screens. Blue is the AI, white is Python, amber is you; Hold is dark grey there, not amber.
+
 ## Rules
 
 - Every displayed figure comes from the API.

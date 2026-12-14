@@ -1,0 +1,835 @@
+/* The presentation deck. Every rule sits under .dk-root; the colours live on .dk-root, so the site theme does not change them. */
+.dk-root {
+  --dk-bg: #000000;
+  --dk-ink: #f2f2f2;
+  --dk-muted: #a6a6a6;
+  --dk-line: #2e2e2e;
+  --dk-raise: #1c1c1c;
+  --dk-ai: #86b8ff;
+  --dk-py: #f2f2f2;
+  --dk-you: #f4b740;
+  --dk-buy: #2ba89a;
+  --dk-hold: #555555;
+  --dk-avoid: #ee6a55;
+  --dk-on: #0a0a0a;
+  --dk-ease: cubic-bezier(0.6, 0, 0.2, 1);
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--dk-bg);
+  color: var(--dk-ink);
+  font-family: Figtree, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  line-height: normal;
+}
+
+.dk-root *,
+.dk-root *::before,
+.dk-root *::after {
+  box-sizing: border-box;
+}
+
+.dk-root h1,
+.dk-root h2,
+.dk-root p {
+  margin: 0;
+}
+
+.dk-root b {
+  font-weight: 700;
+  color: var(--dk-ink);
+}
+
+/* Stage: a 1600 by 900 canvas scaled into a clipped container. */
+.dk-view {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: clip;
+  background: var(--dk-bg);
+}
+
+.dk-root .dk-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1600px;
+  height: 900px;
+  transform-origin: 0 0;
+}
+
+.dk-root .dk-screen {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.35s,
+    visibility 0.35s;
+}
+
+.dk-root .dk-screen.is-on {
+  opacity: 1;
+  visibility: visible;
+}
+
+.dk-root .dk-abs {
+  position: absolute;
+}
+
+.dk-root .dk-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Headings and text */
+.dk-h,
+.dk-root .dk-big {
+  position: absolute;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.02;
+  font-size: 76px;
+}
+
+.dk-root .dk-h {
+  left: 80px;
+  top: 64px;
+  width: 1440px;
+}
+
+.dk-root .dk-big {
+  font-size: 148px;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.dk-root .dk-lead {
+  position: absolute;
+  font-size: 34px;
+  line-height: 1.35;
+  color: var(--dk-muted);
+}
+
+.dk-root .dk-muted {
+  color: var(--dk-muted);
+}
+
+.dk-root .dk-col {
+  position: absolute;
+}
+
+.dk-root .dk-col h2 {
+  font-size: 46px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+
+.dk-root .dk-col p {
+  margin-top: 14px;
+  font-size: 28px;
+  line-height: 1.35;
+  color: var(--dk-muted);
+}
+
+.dk-root .dk-stat {
+  position: absolute;
+  padding-top: 30px;
+  border-top: 1px solid var(--dk-line);
+}
+
+.dk-root .dk-num {
+  color: var(--dk-ink);
+  font-size: 128px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.dk-root .dk-cap {
+  margin-top: 12px;
+  font-size: 30px;
+  line-height: 1.3;
+  color: var(--dk-muted);
+}
+
+.dk-root .dk-q {
+  font-size: 36px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+.dk-root .dk-note {
+  font-size: 26px;
+  color: var(--dk-muted);
+}
+
+.dk-root .dk-note-line {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 28px;
+}
+
+.dk-root .dk-tags {
+  display: flex;
+  gap: 6px;
+}
+
+.dk-root .dk-judge {
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.dk-root .dk-judge.is-positive {
+  color: var(--dk-buy);
+}
+
+.dk-root .dk-judge.is-negative {
+  color: var(--dk-avoid);
+}
+
+.dk-root .dk-judge.is-mixed {
+  color: var(--dk-muted);
+}
+
+.dk-root .dk-credits {
+  position: absolute;
+  display: grid;
+  grid-template-columns: 560px 300px 1fr;
+  column-gap: 60px;
+  padding-top: 24px;
+  border-top: 1px solid var(--dk-line);
+  font-size: 26px;
+  line-height: 1.5;
+}
+
+.dk-root .dk-rule {
+  position: absolute;
+  top: 200px;
+  padding-top: 20px;
+  border-top: 8px solid transparent;
+}
+
+.dk-root .dk-rule.is-buy {
+  border-color: var(--dk-buy);
+}
+
+.dk-root .dk-rule.is-hold {
+  border-color: var(--dk-hold);
+}
+
+.dk-root .dk-rule.is-avoid {
+  border-color: var(--dk-avoid);
+}
+
+.dk-root .dk-rule h2 {
+  font-size: 64px;
+  font-weight: 800;
+  line-height: 1.05;
+}
+
+.dk-root .dk-rule p {
+  margin-top: 14px;
+  font-size: 28px;
+  line-height: 1.35;
+  color: var(--dk-muted);
+}
+
+.dk-root .dk-agent-head {
+  height: 96px;
+  display: flex;
+  align-items: flex-end;
+}
+
+.dk-root .dk-agent h2 {
+  font-size: 40px;
+}
+
+.dk-root .dk-agent-tags {
+  margin-top: 18px;
+}
+
+.dk-root .dk-agent-tags .dk-tag {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.dk-root .dk-arrow {
+  color: var(--dk-muted);
+}
+
+.dk-root .dk-next-item {
+  padding: 30px 0;
+  border-top: 1px solid var(--dk-line);
+  font-size: 42px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.dk-root .dk-lead-dark {
+  position: absolute;
+  font-size: 38px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--dk-on);
+}
+
+.dk-root .dk-spark {
+  color: var(--dk-ink);
+}
+
+.dk-root .dk-pair {
+  display: flex;
+  gap: 24px;
+}
+
+.dk-root .dk-btn.is-primary {
+  background: var(--act);
+  color: var(--act-ink);
+}
+
+.dk-root .dk-big.is-dark {
+  color: var(--dk-on);
+}
+
+.dk-root .dk-say {
+  font-size: 32px;
+  line-height: 1.35;
+  color: var(--dk-muted);
+}
+
+.dk-root .dk-say b {
+  display: block;
+  margin-bottom: 12px;
+  font-size: 38px;
+  line-height: 1.25;
+}
+
+/* Colour says who does it: blue is the AI,
+white is Python,
+amber is you. */
+.dk-ai {
+  background: var(--dk-ai);
+  color: var(--dk-on);
+}
+
+.dk-root .dk-py {
+  background: var(--dk-py);
+  color: var(--dk-on);
+}
+
+.dk-root .dk-you {
+  background: var(--dk-you);
+  color: var(--dk-on);
+}
+
+.dk-root .dk-tag {
+  display: inline-block;
+  padding: 5px 14px;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.dk-root .dk-tag.is-large {
+  padding: 13px 18px;
+  font-size: 27px;
+}
+
+/* Full-colour panels bleed past the stage: they are taller than it. */
+.dk-flood {
+  position: absolute;
+  inset: -1000px;
+  background: var(--dk-you);
+}
+
+.dk-root .dk-panel {
+  position: absolute;
+  top: -600px;
+  height: 2100px;
+  padding: 664px 48px 690px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: var(--dk-on);
+}
+
+.dk-root .dk-panel h2 {
+  font-size: 116px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.dk-root .dk-panel p {
+  font-size: 54px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.12;
+}
+
+/* Table-like rows used by several screens */
+.dk-row {
+  position: absolute;
+  left: 400px;
+  width: 1120px;
+  height: 132px;
+  border-top: 1px solid var(--dk-line);
+  display: grid;
+  grid-template-columns: 290px 1fr 220px;
+  align-items: center;
+  column-gap: 32px;
+}
+
+.dk-root .dk-row.is-areas {
+  grid-template-columns: 240px 1fr 330px;
+}
+
+.dk-root .dk-row.is-last {
+  border-bottom: 1px solid var(--dk-line);
+}
+
+.dk-root .dk-k {
+  font-size: 34px;
+  font-weight: 700;
+}
+
+.dk-root .dk-v {
+  font-size: 30px;
+  line-height: 1.3;
+  color: var(--dk-muted);
+}
+
+.dk-root .dk-v b {
+  font-size: 34px;
+}
+
+.dk-root .dk-checks {
+  position: absolute;
+  left: 80px;
+  width: 780px;
+}
+
+.dk-root .dk-check {
+  height: 98px;
+  border-top: 1px solid var(--dk-line);
+  display: grid;
+  grid-template-columns: 130px 1fr 190px;
+  align-items: center;
+  font-size: 34px;
+  font-weight: 600;
+}
+
+.dk-root .dk-check {
+  position: absolute;
+}
+
+.dk-root .dk-check-label {
+  padding-left: 14px;
+}
+
+.dk-root .dk-check-result {
+  font-size: 34px;
+  font-weight: 700;
+  text-align: right;
+}
+
+.dk-root .dk-check-result.is-pass {
+  color: var(--dk-buy);
+}
+
+.dk-root .dk-check-result.is-concern {
+  color: var(--dk-you);
+}
+
+/* Buttons */
+.dk-btn,
+.dk-root .dk-small,
+.dk-root .dk-ask {
+  border: 0;
+  font-family: Figtree, system-ui, sans-serif;
+  cursor: pointer;
+  text-align: left;
+  text-decoration: none;
+}
+
+.dk-root .dk-btn {
+  display: inline-block;
+  padding: 24px 40px;
+  border-radius: 8px;
+  font-size: 32px;
+  font-weight: 700;
+}
+
+.dk-root .dk-btn.is-dark {
+  background: var(--dk-on);
+  color: #f2f2f2;
+}
+
+.dk-root .dk-btn.is-ring {
+  background: transparent;
+  color: var(--dk-on);
+  box-shadow: inset 0 0 0 3px var(--dk-on);
+}
+
+.dk-root .dk-small {
+  display: inline-block;
+  padding: 15px 18px;
+  border-radius: 8px;
+  background: var(--dk-raise);
+  color: var(--dk-ink);
+  font-size: 26px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.dk-root .dk-ask {
+  position: absolute;
+  height: 120px;
+  padding: 0 28px;
+  background: var(--dk-raise);
+  color: var(--dk-ink);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.dk-root button:focus-visible,
+.dk-root a:focus-visible {
+  outline: 4px solid var(--dk-ai);
+  outline-offset: 4px;
+}
+
+/* A group of buttons where one is pressed (aria-pressed). */
+.dk-pick {
+  display: flex;
+  gap: 6px;
+}
+
+.dk-root .dk-pick button,
+.dk-root .dk-seg button {
+  padding: 15px 18px;
+  border: 0;
+  border-radius: 0;
+  background: var(--dk-raise);
+  color: var(--dk-ink);
+  font-family: Figtree, system-ui, sans-serif;
+  font-size: 26px;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+}
+
+.dk-root .dk-pick button[aria-pressed="true"],
+.dk-root .dk-seg button[aria-pressed="true"] {
+  background: var(--dk-ink);
+  color: var(--dk-on);
+}
+
+.dk-root .dk-seg {
+  display: grid;
+  grid-template-columns: repeat(3, 150px);
+  gap: 6px;
+}
+
+/* Key and value lines */
+.dk-kv {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: 20px 0;
+  border-top: 1px solid var(--dk-line);
+  font-size: 30px;
+}
+
+.dk-root .dk-kv b {
+  font-size: 34px;
+}
+
+/* Page furniture */
+.dk-page-no {
+  position: absolute;
+  right: 80px;
+  bottom: 30px;
+  z-index: 9;
+  font-size: 20px;
+  color: var(--dk-muted);
+}
+
+.dk-root .dk-page-no.is-dark {
+  color: var(--dk-on);
+}
+
+.dk-root .dk-back {
+  position: absolute;
+  left: 80px;
+  bottom: 22px;
+  z-index: 21;
+}
+
+/* Tiles: one DOM node per company,
+moved between screens. */
+.dk-tile {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+  background: var(--dk-raise);
+  color: var(--dk-ink);
+  font-weight: 700;
+  line-height: 1.15;
+  transition:
+    left 0.8s var(--dk-ease),
+    top 0.8s var(--dk-ease),
+    width 0.8s var(--dk-ease),
+    height 0.8s var(--dk-ease),
+    opacity 0.5s,
+    background-color 0.5s,
+    color 0.4s;
+}
+
+.dk-root .dk-tile small {
+  font-size: 0.72em;
+  font-weight: 600;
+}
+
+.dk-root .dk-tile.is-buy {
+  background: var(--dk-buy);
+  color: var(--dk-on);
+}
+
+.dk-root .dk-tile.is-hold {
+  background: var(--dk-hold);
+  color: var(--dk-ink);
+}
+
+.dk-root .dk-tile.is-avoid {
+  background: var(--dk-avoid);
+  color: var(--dk-on);
+}
+
+.dk-root .dk-tile.is-focus {
+  background: var(--dk-ink);
+  color: var(--dk-on);
+}
+
+.dk-root .dk-tile.is-focus small {
+  font-size: 0.5em;
+}
+
+.dk-root .dk-tile.is-amber {
+  background: var(--dk-on);
+  color: var(--dk-you);
+}
+
+/* Cash block on the split screen,
+a striped strip. */
+.dk-cash {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  background: repeating-linear-gradient(
+    135deg,
+    #2e2e2e 0 2px,
+    #000000 2px 14px
+  );
+}
+
+.dk-root .dk-cash-label {
+  padding: 12px 18px;
+  background: #000000;
+  font-size: 34px;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* Architecture boxes (screen 5) */
+.dk-box {
+  position: absolute;
+  width: 224px;
+  height: 120px;
+  padding: 0 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  border: 0;
+  border-radius: 0;
+  background: var(--dk-raise);
+  color: var(--dk-ink);
+  font-family: Figtree, system-ui, sans-serif;
+  font-size: 29px;
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+  transition: opacity 0.25s;
+}
+
+.dk-root .dk-box small {
+  display: block;
+  margin-top: 6px;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: 0;
+  opacity: 0.8;
+}
+
+.dk-root .dk-box.dk-ai {
+  background: var(--dk-ai);
+  color: var(--dk-on);
+}
+
+.dk-root .dk-box.dk-py {
+  background: var(--dk-py);
+  color: var(--dk-on);
+}
+
+.dk-root .dk-box.dk-you {
+  background: var(--dk-you);
+  color: var(--dk-on);
+}
+
+.dk-root .dk-box.is-mix {
+  padding-bottom: 12px;
+}
+
+.dk-root .dk-box.is-mix::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 14px;
+  background: linear-gradient(90deg, var(--dk-ai) 50%, var(--dk-py) 50%);
+}
+
+.dk-root .dk-box:hover {
+  box-shadow:
+    0 0 0 4px var(--dk-bg),
+    0 0 0 8px var(--dk-ink);
+}
+
+.dk-root .dk-box.is-sel {
+  box-shadow:
+    0 0 0 4px var(--dk-bg),
+    0 0 0 9px var(--dk-ink);
+}
+
+.dk-root .dk-box.is-dim {
+  opacity: 0.28;
+}
+
+.dk-root .dk-wires path {
+  fill: none;
+  stroke: #6e6e6e;
+  stroke-width: 3;
+  transition: opacity 0.25s;
+}
+
+.dk-root .dk-wires path.is-hot {
+  stroke: var(--dk-ink);
+  stroke-width: 6;
+}
+
+.dk-root .dk-wires path.is-dim {
+  opacity: 0.3;
+}
+
+.dk-root .dk-info {
+  position: absolute;
+  left: 80px;
+  top: 690px;
+  width: 1330px;
+  display: grid;
+  grid-template-columns: 400px 1fr;
+  column-gap: 48px;
+  padding-top: 26px;
+  border-top: 1px solid var(--dk-line);
+}
+
+.dk-root .dk-info h2 {
+  font-size: 44px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+
+.dk-root .dk-info p {
+  font-size: 32px;
+  line-height: 1.32;
+  color: var(--dk-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dk-root .dk-tile,
+  .dk-root .dk-screen,
+  .dk-root .dk-box,
+  .dk-root .dk-wires path {
+    transition: none;
+  }
+}
+
+/* Page around the deck (how it works) */
+.dk-root .dk-page-head h1 {
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.dk-root .dk-page-head p {
+  margin-top: 6px;
+  color: var(--muted);
+}
+
+.dk-root .dk-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dk-root .dk-counter {
+  min-width: 80px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Page around the deck (how it works): site colours, no deck background. */
+.dk-root.dk-page {
+  height: auto;
+  padding: 28px 28px 24px;
+  background: transparent;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 1280px;
+  margin: 0 auto;
+}
+
+/* Presenting layer: the full window. */
+.dk-root.dk-present {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+
+html.dk-presenting {
+  overflow: hidden;
+}
+
+/* Inline frame: the page gives the width, the box is 16:9. */
+.dk-root .dk-frame {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}

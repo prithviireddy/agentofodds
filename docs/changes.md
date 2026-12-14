@@ -2,6 +2,12 @@
 
 Updated: 2026-12-08. This file records dated changes; [platform documentation](platform/README.md) owns current contracts. Add new entries at the top and preserve previous outcomes without presenting them as fresh verification.
 
+## 2026-12-13 — Presentation redesigned
+
+- The presentation is now 13 screens on a fixed stage that scales like a slide, so text cannot overlap at any window size. The same 20 company tiles carry the story; blue is the AI, white is Python, amber is you ([FEAT-0013](feats/FEAT-0013-presentation-redesign.md)).
+- Seven detail screens open from Questions, including the full journey of one company and how the money is split.
+- The font is stored in the site, so it works offline.
+
 ## 2026-12-13 — Presentation inside the website, and multiple portfolios
 
 - **Presentation:** "How it works" is now a 16-screen interactive presentation for the panel, driven by a real recorded run. It follows one company from choice to purchase, and has a live rating-rule tester and a replay of the run ([FEAT-0011](feats/FEAT-0011-interactive-how-it-works.md)).
