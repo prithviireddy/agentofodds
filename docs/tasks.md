@@ -20,6 +20,7 @@ Updated: 2026-12-08. Status: TODO / IN PROGRESS / BLOCKED / DONE / DEFERRED. DON
 | V2-P6d | Trading dashboard, live runs, rule-based ratings, TypeScript | DONE | [FEAT-0009](feats/FEAT-0009-dashboard-and-live-runs.md), [FEAT-0010](feats/FEAT-0010-ratings.md) |
 | V2-P6f | Presentation inside the website, and multiple independent portfolios | DONE | [FEAT-0011](feats/FEAT-0011-interactive-how-it-works.md), [FEAT-0012](feats/FEAT-0012-multiple-portfolios.md) |
 | V2-P6g | Presentation redesign | DONE | [FEAT-0013](feats/FEAT-0013-presentation-redesign.md) |
+| V2-P6h | Daily backup of the laptop database to Neon | DONE | [Change log, 2026-12-14](changes.md) |
 | V2-P6e | Ratings influence weights (Hold at most 10%, Buy at least 3%) | PROPOSED | Critic finding 2026-12-13: Buy-rated AMZN, PG and LLY received no weight; owner decision pending |
 | V2-P7 | v2 Phase 7: monitoring with charts: revalue on later dates, value-over-time and baseline charts, rebalancing suggestions; adds a charting library | TODO | FEAT to be written |
 | OPS-001 | Presentation-machine rehearsal | DEFERRED | Follow [local demo](runbooks/local-demo.md) and [walkthrough](../demo/walkthrough.md); record machine/setup, both profiles, approval/replay/recovery and actual presentation duration/limits |

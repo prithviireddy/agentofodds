@@ -22,7 +22,7 @@ From Questions: system architecture, try the rating rules, follow one company (r
 1. All figures come from `data/exampleRun.json` or are computed from it. The equal-split comparison (9.7% yearly swing) was computed once from the stored prices with the app's own covariance, and is recorded in that file.
 2. Right, Space, PageDown and Left, PageUp move; Home goes to the title; F is full screen; Esc leaves a detail, then the presentation. Details with steps use the same keys.
 3. The address keeps the screen (`?scene=`). Works signed out, with no API or AI call.
-4. `/how-it-works` shows the same deck inside the page with Back, Next and Start presentation. There is no separate reading version.
+4. `/how-it-works` shows the same deck inside the page with small left arrow, right arrow and play buttons. There is no separate reading version.
 5. Programmatic focus must never scroll the stage sideways (clip the viewport, do not hide overflow).
 
 ## Closeout evidence

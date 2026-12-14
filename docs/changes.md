@@ -2,6 +2,13 @@
 
 Updated: 2026-12-08. This file records dated changes; [platform documentation](platform/README.md) owns current contracts. Add new entries at the top and preserve previous outcomes without presenting them as fresh verification.
 
+## 2026-12-14 — Cloud backup of the laptop database
+
+- The laptop PostgreSQL stays the app's only database. A copy goes to Neon (free plan, Singapore) when the app is running and the last good backup is more than 24 hours old, or by hand with `uv run --locked python -m backend.app.v2.cloud_backup` (`--status` shows the last one).
+- The restore is one transaction, so a failed or interrupted backup leaves the previous copy intact. An empty laptop database is refused. The password is passed only through the process environment.
+- Live checks: two full backups (about 215 s, 14 tables, 462,176 rows) matched the laptop by row count and content hash; a backup stopped halfway left nothing behind and the cloud copy unchanged. 791 backend tests OK.
+- Considered and dropped: running the app directly on the cloud database. Each new connection took about 0.6 s, and the app would depend on the network during the demo.
+
 ## 2026-12-13 — Presentation redesigned
 
 - The presentation is now 13 screens on a fixed stage that scales like a slide, so text cannot overlap at any window size. The same 20 company tiles carry the story; blue is the AI, white is Python, amber is you ([FEAT-0013](feats/FEAT-0013-presentation-redesign.md)).

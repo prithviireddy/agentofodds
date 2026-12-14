@@ -798,6 +798,45 @@ a striped strip. */
   gap: 12px;
 }
 
+.dk-root .dk-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    background-color 0.15s var(--dk-ease),
+    border-color 0.15s var(--dk-ease);
+}
+
+.dk-root .dk-icon:hover {
+  background: var(--raise);
+}
+
+.dk-root .dk-icon.is-primary {
+  background: var(--act);
+  border-color: var(--act);
+  color: var(--act-ink);
+}
+
+.dk-root .dk-icon.is-primary:hover {
+  background: var(--act);
+  border-color: var(--act);
+  color: var(--act-ink);
+  filter: brightness(1.08);
+}
+
+.dk-root .dk-icon:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
 .dk-root .dk-counter {
   min-width: 80px;
   color: var(--muted);

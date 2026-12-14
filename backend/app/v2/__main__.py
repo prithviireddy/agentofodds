@@ -6,7 +6,7 @@ import uvicorn
 from langgraph.checkpoint.postgres import PostgresSaver
 from psycopg_pool import ConnectionPool
 
-from backend.app.v2 import db, prices, settings, universe
+from backend.app.v2 import cloud_backup, db, prices, settings, universe
 from backend.app.llm import usage
 from backend.app.v2.api import DEFAULT_PORT, create_app
 from backend.app.v2.auth import auth_settings_from_env, make_oauth_client
@@ -61,6 +61,7 @@ def main(argv=None) -> int:
         if not auth.login_configured:
             print("Warning: GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET is not set, so sign-in is disabled.")
         poller.start()
+        cloud_backup.maybe_start_background(url)
         try:
             uvicorn.run(app, host="127.0.0.1", port=args.port)
         finally:

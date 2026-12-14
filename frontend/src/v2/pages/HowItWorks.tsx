@@ -1,4 +1,4 @@
-// "How it works": the deck on the page (16:9, with Back, Next and Start presentation), and the same deck full window when presenting.
+// "How it works": the deck on the page (16:9, with small arrow and play buttons under it), and the same deck full window when presenting.
 // The address keeps the presented screen as ?scene=<id>; this page never touches the router.
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -121,8 +121,8 @@ export default function HowItWorks(_props: Partial<PageCommonProps>) {
       <header className="dk-page-head">
         <h1>How Agent of Odds works</h1>
         <p>
-          The same slides you see in the presentation. Use Back and Next, or
-          start full screen.
+          The same slides you see in the presentation. Use the arrows to move,
+          or press play for full screen.
         </p>
       </header>
       <div className="dk-frame">
@@ -136,21 +136,63 @@ export default function HowItWorks(_props: Partial<PageCommonProps>) {
       <div className="dk-controls">
         <button
           type="button"
-          className="dk-small"
+          className="dk-icon"
+          aria-label="Back"
+          title="Back"
           onClick={() => dispatch({ type: "prev" })}
         >
-          Back
+          <svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M19 12H5M11 6l-6 6 6 6" />
+          </svg>
         </button>
         <button
           type="button"
-          className="dk-small"
+          className="dk-icon"
+          aria-label="Next"
+          title="Next"
           onClick={() => dispatch({ type: "next" })}
         >
-          Next
+          <svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
         </button>
         <span className="dk-counter">{screenNumber(state)}</span>
-        <button type="button" className="dk-btn is-primary" onClick={start}>
-          Start presentation
+        <button
+          type="button"
+          className="dk-icon is-primary"
+          aria-label="Start presentation"
+          title="Start presentation"
+          onClick={start}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            aria-hidden="true"
+            fill="currentColor"
+          >
+            <path d="M8 5.5v13l10.5-6.5z" />
+          </svg>
         </button>
       </div>
     </section>

@@ -4,7 +4,8 @@
 
 - **Run it:** `podman start aoo-postgres`, then `uv run --locked python -m backend.app.v2 --port 8770`, and open http://localhost:8770/. Build the website with `npm run build` in `frontend/`. Database revision: 0007.
 - **Working:** Google sign-in, live runs on 20 companies, rule-based ratings, approval and paper portfolio valued at stored prices, price charts, usage and cost tracking, several independent portfolios per user ([FEAT-0012](feats/FEAT-0012-multiple-portfolios.md)), and a 13-screen presentation with 7 detail screens inside the website ([FEAT-0013](feats/FEAT-0013-presentation-redesign.md)).
-- **Panel demo:** open `/how-it-works`, choose Start presentation, move with the arrow keys. Screen 10 opens a new empty portfolio for the live part and can replay a recorded run if the network or AI fails.
+- **Cloud backup:** laptop database to Neon, daily while the app runs, or by hand: `uv run --locked python -m backend.app.v2.cloud_backup`. Needs `AOO_CLOUD_DATABASE_URL` in `.env`. The app never reads the cloud copy.
+- **Panel demo:** open `/how-it-works`, press the play button, move with the arrow keys. Screen 10 opens a new empty portfolio for the live part and can replay a recorded run if the network or AI fails.
 - **Model:** Claude Haiku 5.5 through the Anthropic API until the owner says otherwise (`config/model_v2.toml`). Tell the owner before each live call.
 - **Research dates:** cutoff 2026-12-09, purchase 2026-12-10, set by hand in `config/model_v2.toml`, then run `ingest`.
 - **Tests:** run `backend/tests/test_*.py` by module name; do not run two test processes at once, they share one test database.
